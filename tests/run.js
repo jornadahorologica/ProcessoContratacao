@@ -52,6 +52,9 @@ function ativas(env, procId) {
   return env.ok('detalharProcesso', procId).tarefas
     .filter((x) => x.status === 'ABERTA' || x.status === 'AGUARDANDO_RETORNO').map((x) => x.etapaCodigo).sort();
 }
+/** Conteúdo de um campo com formatação (HTML do editor) como texto: parágrafos em linhas. */
+const txt = (v) => String(v === undefined || v === null ? '' : v).replace(/<p><br><\/p>/g, '\n').replace(/<\/p>|<br>/g, '\n')
+  .replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n$/, '');
 const arquivo = (nome) => ({ nome, mimeType: 'application/pdf', base64: Buffer.from('conteudo ' + nome).toString('base64') });
 
 function concluirSimples(env, procId, etapa, campos, opcoes) {
@@ -336,7 +339,7 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.strictEqual(wPr.valores.nupPreReserva, '123/2026');
   assert.strictEqual(wPr.valores.modalidadeLicitacao, 'Pregão eletrônico');
   assert.strictEqual(Number(wPr.valores.valorPreReserva), 110000);
-  assert.strictEqual(wPr.valores.objetoPreReserva, 'Serviços de TI');
+  assert.strictEqual(txt(wPr.valores.objetoPreReserva), 'Serviços de TI');
   assert.strictEqual(wPr.valores.regiaoPreReserva, 'GRANDE FORTALEZA');
   assert.match(wPr.automaticos.modalidadeLicitacao, /Elaborar ETP/);
   assert.deepStrictEqual(wPr.pendencias.filter((x) => /Preencha/.test(x)),
@@ -446,7 +449,7 @@ teste('Natureza contínua = SIM: justificativa na mesma etapa e documento gerado
   env.ctx.setup();
   const p = ateParalelo(env, 'Contínuo');
   const nat = tarefaAberta(env, p.id, 'NATUREZA');
-  assert.match(env.ok('abrirTarefa', nat.id).valores.fundamentacaoContinuidade, /^Trata-se da contratação de Serviços de TI/, 'modelo já preenchido');
+  assert.match(txt(env.ok('abrirTarefa', nat.id).valores.fundamentacaoContinuidade), /^Trata-se da contratação de Serviços de TI/, 'modelo já preenchido');
   env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM', fundamentacaoContinuidade: '' });
   assert.match(env.falha('concluirTarefa', nat.id, ''), /Preencha a seção "JUSTIFICATIVA DA NATUREZA CONTINUADA"/);
   env.ok('salvarCampos', nat.id, { fundamentacaoContinuidade: 'Serviço contínuo (art. 6º, XV).' });
@@ -541,8 +544,8 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   assert.ok(!w.campos.some((c) => c.chave === 'quantidadesEstimadas'), 'campo antigo removido pela migração');
 
   // Dados do DFD já preenchidos (editáveis), com a origem
-  assert.strictEqual(w.valores.etpNecessidade, 'Necessidade vinda do DFD');
-  assert.strictEqual(w.valores.etpQuantidades, '1.000 UST', 'milhar e sigla da unidade');
+  assert.strictEqual(txt(w.valores.etpNecessidade), 'Necessidade vinda do DFD');
+  assert.strictEqual(txt(w.valores.etpQuantidades), '1.000 UST', 'milhar e sigla da unidade');
   assert.strictEqual(w.automaticos.etpNecessidade, 'Preenchido a partir de: Elaborar DFD');
   assert.ok(!w.valores.valorEstimadoEtp && !w.automaticos.valorEstimadoEtp, 'sem cotações ainda, sem valor');
   assert.deepStrictEqual(w.sugestoes, {});
@@ -554,8 +557,8 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   w = env.ok('abrirTarefa', t.id);
   assert.strictEqual(Number(w.valores.valorEstimadoEtp), 1500);
   assert.match(w.automaticos.valorEstimadoEtp, /Média da pesquisa de preços \(2 cotação/);
-  assert.match(w.valores.etpEstimativaValor, /média aritmética/);
-  assert.ok(w.valores.etpEstimativaValor.replace(/\u00a0/g, ' ').includes('UST: 2 cotação(ões); valor unitário médio de R$ 150,00 × 10 = R$ 1.500,00'), w.valores.etpEstimativaValor);
+  assert.match(txt(w.valores.etpEstimativaValor), /média aritmética/);
+  assert.ok(txt(w.valores.etpEstimativaValor).replace(/\u00a0/g, ' ').includes('UST: 2 cotação(ões); valor unitário médio de R$ 150,00 × 10 = R$ 1.500,00'), txt(w.valores.etpEstimativaValor));
   assert.strictEqual(env.ok('detalharProcesso', p.id).processo.valorEstimado, 1500, 'valor do ETP no processo');
   env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'ETICE', valorUnitario: 120 });
   env.ok('salvarCampos', t.id, { contratadaEtice: 'SIM' });
@@ -827,7 +830,7 @@ teste('Ajustes do PO 12–14: assinar no SUITE em um passo, mapa automático, ju
   const tj = tarefaAberta(env, p.id, 'NATUREZA');
   env.ok('salvarCampos', tj.id, { naturezaContinua: 'SIM' });
   const wj = env.ok('abrirTarefa', tj.id);
-  assert.match(wj.valores.fundamentacaoContinuidade, /^Trata-se da contratação de Serviços de TI.*art\. 6º, inciso XV/s);
+  assert.match(txt(wj.valores.fundamentacaoContinuidade), /^Trata-se da contratação de Serviços de TI.*art\. 6º, inciso XV/s);
   assert.strictEqual(wj.automaticos.fundamentacaoContinuidade, 'Modelo com dados de: Novo processo');
   env.ok('salvarCampos', tj.id, { fundamentacaoContinuidade: wj.valores.fundamentacaoContinuidade + ' Jurisprudência X.' });
   const docJ = env.ok('assinarNoSuite', p.id, 'JUSTIFICATIVA', tj.id, '2026-11-25', []);
@@ -882,7 +885,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
     numeroSuite: '55/2026', dataAberturaSuite: '2026-11-20' });
   let v = env.ok('detalharProcesso', p.id).variaveis;
   assert.strictEqual(v.unidadeDemandante, 'SEPLAG');
-  assert.strictEqual(v.descricaoNecessidade, 'Licenças de escritório');
+  assert.strictEqual(txt(v.descricaoNecessidade), 'Licenças de escritório');
   const dfd = tarefaAberta(env, p.id, 'DFD');
   env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
   assert.strictEqual(env.ok('detalharProcesso', p.id).variaveis.unidadeDemandante, 'SEPLAG/COTIC');
@@ -892,7 +895,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.ctx.repo('Variaveis').filtrar((x) => x.processoId === p.id && x.chave === 'descricaoNecessidade')
     .forEach((x) => env.ctx.repo('Variaveis').atualizar(x.id, { valor: '' }));
   env.ctx.Db.gravar();
-  assert.strictEqual(env.ok('abrirTarefa', dfd.id).valores.descricaoNecessidade, 'Licenças de escritório');
+  assert.strictEqual(txt(env.ok('abrirTarefa', dfd.id).valores.descricaoNecessidade), 'Licenças de escritório');
 
   // Adiantar: etapa futura aberta, dados gravados e a etapa começa pronta
   const tr = env.ok('abrirEtapa', p.id, 'TR');
@@ -901,7 +904,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   assert.deepStrictEqual(tr.checklist, [], 'checklist do TR removido (campos já são obrigatórios)');
   env.ok('salvarCamposEtapa', p.id, 'TR', camposTr({ trObjeto: 'Objeto adiantado' }));
   const det = env.ok('detalharProcesso', p.id);
-  assert.strictEqual(det.variaveis.trObjeto, 'Objeto adiantado');
+  assert.strictEqual(txt(det.variaveis.trObjeto), 'Objeto adiantado');
   assert.strictEqual(JSON.parse(det.variaveis.trRiscos)[0].risco, 'Atraso na entrega');
   assert.ok(det.linhaDoTempo.find((e) => e.codigo === 'TR').adiantada);
   assert.match(env.falha('salvarCamposEtapa', p.id, 'PARALELO_1', {}), /não tem dados/);
@@ -981,10 +984,10 @@ teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de 
 
   // TR (adiantado): seções que repetem o ETP já preenchidas
   const wt = env.ok('abrirEtapa', p.id, 'TR');
-  assert.strictEqual(wt.valores.trObjeto, 'Serviços de TI');
-  assert.strictEqual(wt.valores.trNecessidade, 'Necessidade');
-  assert.strictEqual(wt.valores.trSolucao, 'Solução');
-  assert.strictEqual(wt.valores.trEspecificacoes.replace(/ /g, ' '), '1.000 UST\n\nValor estimado da contratação: R$ 1.500,00.');
+  assert.strictEqual(txt(wt.valores.trObjeto), 'Serviços de TI');
+  assert.strictEqual(txt(wt.valores.trNecessidade), 'Necessidade');
+  assert.strictEqual(txt(wt.valores.trSolucao), 'Solução');
+  assert.strictEqual(txt(wt.valores.trEspecificacoes).replace(/ /g, ' '), '1.000 UST\n\nValor estimado da contratação: R$ 1.500,00.');
   assert.strictEqual(wt.automaticos.trSolucao, 'Preenchido a partir de: Elaborar ETP');
   assert.strictEqual(wt.automaticos.trEspecificacoes, 'Preenchido a partir de: Elaborar ETP');
   // Alterado pelo usuário: mantido; o ETP muda depois => sugestão "o dado de origem mudou"
@@ -993,10 +996,10 @@ teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de 
   env.ctx.Variaveis.definir(p.id, 'etpSolucao', 'Solução revisada', 'ETP');
   env.ctx.Variaveis.definir(p.id, 'etpNecessidade', 'Necessidade revisada', 'ETP');
   const wt2 = env.ok('abrirEtapa', p.id, 'TR');
-  assert.strictEqual(wt2.valores.trSolucao, 'Solução detalhada no TR');
-  assert.strictEqual(wt2.sugestoes.trSolucao.valor, 'Solução revisada');
+  assert.strictEqual(txt(wt2.valores.trSolucao), 'Solução detalhada no TR');
+  assert.strictEqual(txt(wt2.sugestoes.trSolucao.valor), 'Solução revisada');
   assert.ok(wt2.sugestoes.trSolucao.mudou);
-  assert.strictEqual(wt2.valores.trNecessidade, 'Necessidade revisada', 'não alterado pelo usuário: acompanha o ETP');
+  assert.strictEqual(txt(wt2.valores.trNecessidade), 'Necessidade revisada', 'não alterado pelo usuário: acompanha o ETP');
   assert.ok(!wt2.sugestoes.trNecessidade);
   // Documento: valores automáticos não entram como marcadores "auto.*"
   env.novaExecucao();
@@ -1031,6 +1034,43 @@ teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de 
   env.novaExecucao();
   env.ctx.Migracoes.executar();
   assert.deepStrictEqual(JSON.parse(env.ok('detalharProcesso', p.id).variaveis.itensCatalogo), [{ codigo: '98765', referencia: '' }]);
+});
+
+teste('Texto com formatação: colado do Word/Docs, gravado limpo e escrito no documento com listas e negrito', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const p = ateParalelo(env, 'Rico');
+  const S = env.ctx;
+  // Puro → parágrafos; HTML perigoso/atributos removidos; sem texto = vazio
+  assert.strictEqual(S.TextoRico.paraHtml('Linha 1\n\nLinha 3'), '<p>Linha 1</p><p><br></p><p>Linha 3</p>');
+  assert.strictEqual(S.TextoRico.limpar('<p style="color:red" onclick="x()">Oi<script>alert(1)</script> <b class="a">forte</b></p>'),
+    '<p>Oi <strong>forte</strong></p>');
+  assert.strictEqual(S.TextoRico.limpar('<p><br></p><p> </p>'), '');
+  assert.strictEqual(S.TextoRico.texto('<ol><li>Um</li><li>Dois<ul><li>Sub</li></ul></li></ol><p>Fim</p>'), '1. Um\n2. Dois\n   • Sub\nFim');
+
+  // Salvo pela tela (HTML do editor) e escrito no documento
+  const tr = env.ok('abrirEtapa', p.id, 'TR');
+  void tr;
+  const html = '<p>Os serviços compreendem:</p><ul><li><strong>Sustentação</strong> do sistema;</li><li>Evolução <em>corretiva</em>.</li></ul>' +
+    '<ol><li>Primeira fase</li><li>Segunda fase</li></ol><table><tr><th>Perfil</th><th>Qtd</th></tr><tr><td>Analista</td><td>2</td></tr></table>' +
+    '<p>Texto <u>final</u><img src=x onerror="alert(1)"></p>';
+  env.ok('salvarCamposEtapa', p.id, 'TR', camposTr({ trExecucao: html }));
+  const salvo = env.ok('detalharProcesso', p.id).variaveis.trExecucao;
+  assert.ok(!/img|onerror/.test(salvo), 'marcas fora da lista são removidas');
+  assert.ok(salvo.includes('<ul><li><strong>Sustentação</strong> do sistema;</li>'));
+  const doc = env.ok('gerarDocumento', p.id, 'TR', '');
+  const pars = env.estado.docs[doc.fileId].paragrafos;
+  const li = pars.filter((x) => x.lista);
+  assert.deepStrictEqual(li.map((x) => [x.texto, x.glifo]), [['Sustentação do sistema;', 'BULLET'], ['Evolução corretiva.', 'BULLET'],
+    ['Primeira fase', 'NUMBER'], ['Segunda fase', 'NUMBER']]);
+  assert.deepStrictEqual(li[0].negritos, ['Sustentação']);
+  assert.deepStrictEqual(li[1].italicos, ['corretiva']);
+  assert.ok(pars.some((x) => x.tabela && x.texto === 'Analista | 2'));
+  assert.ok(pars.some((x) => x.texto === 'Texto final' && x.sublinhados && x.sublinhados[0] === 'final'));
+  // Em marcadores de modelo e no resumo, vira texto com "•"
+  env.novaExecucao();
+  const dados = env.ctx.DocumentoService.dadosSubstituicao(env.ctx.repo('Processos').obter(p.id));
+  assert.ok(dados.trExecucao.includes('• Sustentação do sistema;\n• Evolução corretiva.\n1. Primeira fase'), dados.trExecucao);
 });
 
 // ------------------------------------------------------------------ execução

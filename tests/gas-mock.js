@@ -147,11 +147,20 @@ function criarAmbiente(opcoes) {
     setHeading(h) { this.d.heading = h; return this; }
     setAlignment(a) { this.d.alinhamento = a; return this; }
     asParagraph() { return this; }
+    setNestingLevel(n) { this.d.nivel = n; return this; }
+    setGlyphType(g) { this.d.glifo = g; return this; }
+    setListId() { return this; }
     asText() { return this.editAsText(); }
     editAsText() {
       const d = this.d;
       return {
-        setBold(b) { d.negrito = b; return this; },
+        setBold(a, f, b) {
+          if (arguments.length === 1) d.negrito = a;
+          else (d.negritos = d.negritos || []).push(d.texto.slice(a, f + 1));
+          return this;
+        },
+        setItalic(a, f) { (d.italicos = d.italicos || []).push(d.texto.slice(a, f + 1)); return this; },
+        setUnderline(a, f) { (d.sublinhados = d.sublinhados || []).push(d.texto.slice(a, f + 1)); return this; },
         deleteText(i, f) { d.texto = d.texto.slice(0, i) + d.texto.slice(f + 1); return this; },
         insertText(i, t) { d.texto = d.texto.slice(0, i) + t + d.texto.slice(i); return this; }
       };
@@ -169,6 +178,7 @@ function criarAmbiente(opcoes) {
     getChildIndex(par) { return this.lista.indexOf(par.d); }
     insertParagraph(i, par) { this.lista.splice(i, 0, par.d); return this._p(par.d); }
     appendParagraph(t) { const d = { texto: String(t) }; this.lista.push(d); return this._p(d); }
+    appendListItem(t) { const d = { texto: String(t), lista: true }; this.lista.push(d); return this._p(d); }
     appendTable(linhas) { linhas.forEach((l) => this.lista.push({ texto: l.join(' | '), tabela: true })); return {}; }
     findText(padrao) {
       const re = new RegExp(padrao);
@@ -198,6 +208,7 @@ function criarAmbiente(opcoes) {
   const DocumentApp = {
     ParagraphHeading: { TITLE: 'TITLE', HEADING1: 'H1', HEADING2: 'H2' },
     HorizontalAlignment: { LEFT: 'L', CENTER: 'C', RIGHT: 'R', JUSTIFY: 'J' },
+    GlyphType: { BULLET: 'BULLET', NUMBER: 'NUMBER' },
     create(nome) {
       const id = novoId('f');
       estado.arquivos[id] = new Arquivo(id, nome, 'application/vnd.google-apps.document', null);

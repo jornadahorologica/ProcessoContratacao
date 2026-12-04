@@ -405,6 +405,7 @@ var ProcessoService = {
       var v = valores[k];
       if (permitidas[k].tipo === 'nsa') v = v === true || v === 'true' ? 'true' : 'false';
       if (permitidas[k].tipo === 'tabela') v = JSON.stringify(Campos.linhas(permitidas[k], v));
+      else if (TextoRico.campo(permitidas[k]) && TextoRico.ehHtml(v)) v = TextoRico.limpar(v); // só marcas de formatação permitidas
       else if (Array.isArray(v)) v = v.filter(String).join('; '); // múltipla escolha
       if (permitidas[k].tipo === 'inteiro') {
         var bruto = String(v === null || v === undefined ? '' : v).replace(/[.\s]/g, '');

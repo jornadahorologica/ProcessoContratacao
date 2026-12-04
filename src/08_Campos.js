@@ -73,6 +73,10 @@ var Campos = {
   textoDocumento: function (campo, vars) {
     var v = vars[campo.chave];
     if (v === undefined || v === null) v = '';
+    if (TextoRico.campo(campo)) {
+      if (this.naoSeAplica(campo, vars)) return 'Não se aplica.' + (TextoRico.vazio(v) ? '' : ' Justificativa: ' + TextoRico.texto(v));
+      return TextoRico.texto(v);
+    }
     if (campo.tipo === 'tabela') {
       var cols = this.colunas(campo);
       return this.linhas(campo, v).map(function (l, i) {
@@ -159,9 +163,10 @@ var Campos = {
     else if (t === '[MEMORIA_VALOR]') s = this.memoriaValor(proc, ctx);
     else if (t === '[MODALIDADE_FONTES]') s = this.modalidadeFontes(campo, ctx);
     else if (t === '[MODALIDADE_LICITACAO]') s = this.modalidadeLicitacao(proc, vars, ctx);
-    else if (t.indexOf('{{') >= 0) s = this.interpolar(t, proc, vars, ctx);
+    else if (t.indexOf('{{') >= 0) s = this.interpolar(t, proc, vars, ctx, TextoRico.campo(campo));
     else s = m.auto ? { valor: t, origem: 'Valor padrão' } : null;
     if (!s || Utils.vazio(s.valor)) return null;
+    if (TextoRico.campo(campo) && !TextoRico.ehHtml(s.valor)) s = { valor: TextoRico.deTexto(s.valor), origem: s.origem };
     if ((campo.tipo === 'moeda' || campo.tipo === 'numero' || campo.tipo === 'inteiro') && isNaN(Number(s.valor))) return null;
     return s;
   },
@@ -201,8 +206,8 @@ var Campos = {
       if (m.auto) {
         var atual = vars[c.chave];
         var ultimo = vars[self.PREFIXO_ORIGEM + c.chave];
-        if (Utils.vazio(atual) || String(atual) === String(s.valor)) return;
-        if (ultimo === undefined || String(ultimo) === String(s.valor)) return;
+        if (Utils.vazio(atual) || TextoRico.igual(atual, s.valor)) return;
+        if (ultimo === undefined || TextoRico.igual(ultimo, s.valor)) return;
         s = { valor: s.valor, origem: 'o dado de origem mudou — ' + s.origem, mudou: true };
       }
       r[c.chave] = s;
@@ -229,11 +234,11 @@ var Campos = {
       var atual = vars[c.chave];
       var ultimo = vars[self.PREFIXO_ORIGEM + c.chave];
       var vazio = Utils.vazio(atual);
-      if (!vazio && (ultimo === undefined || String(ultimo) !== String(atual))) return; // valor do usuário
+      if (!vazio && (ultimo === undefined || !TextoRico.igual(ultimo, atual))) return; // valor do usuário
       var s = self.resolver(c, proc, vars, ctx);
       if (!s) return;
       automaticos[c.chave] = s.origem;
-      if (!vazio && String(atual) === String(s.valor)) return;
+      if (!vazio && TextoRico.igual(atual, s.valor)) return;
       alt[c.chave] = s.valor;
       alt[self.PREFIXO_ORIGEM + c.chave] = s.valor;
       vars[c.chave] = String(s.valor);
@@ -261,7 +266,7 @@ var Campos = {
       var m = self._modelo(c);
       if (!m || !m.auto || aceitos[c.chave] === undefined || c.tipo === 'tabela') return;
       var s = self.resolver(c, proc, vars, ctx);
-      if (s && String(s.valor) === String(aceitos[c.chave])) r[self.PREFIXO_ORIGEM + c.chave] = s.valor;
+      if (s && TextoRico.igual(s.valor, aceitos[c.chave])) r[self.PREFIXO_ORIGEM + c.chave] = aceitos[c.chave];
     });
     return r;
   },
@@ -282,9 +287,15 @@ var Campos = {
     return nomes.join(', ');
   },
 
-  interpolar: function (modelo, proc, vars, ctx) {
+  /**
+   * Troca os {{marcadores}} do modelo. Com rico = true (campo com formatação)
+   * devolve HTML: o texto fixo vira parágrafos e um marcador sozinho no
+   * parágrafo recebe o texto de origem com a formatação (listas, negrito...).
+   */
+  interpolar: function (modelo, proc, vars, ctx, rico) {
     var faltou = false;
     var chaves = [];
+    var valores = [];
     var valor = String(modelo).replace(/\{\{([\w.]+)(?:\|([^}]+))?\}\}/g, function (_, k, filtro) {
       var v = vars[k] !== undefined && !Utils.vazio(vars[k]) ? vars[k] : proc[k];
       if (Utils.vazio(v)) { faltou = true; return ''; }
@@ -303,9 +314,17 @@ var Campos = {
         if (mapa[v.trim().toUpperCase()] === undefined) { faltou = true; return ''; }
         v = mapa[v.trim().toUpperCase()];
       }
-      return v;
+      if (rico) { valores.push(v); return '\u0001' + (valores.length - 1) + '\u0001'; }
+      return TextoRico.ehHtml(v) ? TextoRico.texto(v) : v;
     });
     if (faltou || !chaves.length) return null; // sem dados de etapas anteriores, não há valor
+    if (rico) {
+      valor = TextoRico.deTexto(valor)
+        .replace(/<p>\u0001(\d+)\u0001<\/p>/g, function (_, i) { return TextoRico.paraHtml(valores[i]); })
+        .replace(/\u0001(\d+)\u0001/g, function (_, i) {
+          return TextoRico.esc(TextoRico.texto(valores[i])).replace(/\n/g, '<br>');
+        });
+    }
     var textoFixo = String(modelo).replace(/\{\{[^}]+\}\}/g, '').trim();
     var de = this._rotuloOrigem(chaves, proc, vars, ctx);
     return { valor: valor, origem: (textoFixo.length > 40 ? 'Modelo com dados de: ' : 'Preenchido a partir de: ') + de };

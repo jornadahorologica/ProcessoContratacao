@@ -305,6 +305,23 @@
   .campo-da-secao { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--sup-2); border: 1px solid var(--borda); }
   .campo-da-secao label { margin-top: 0; }
   .logos-externos { flex-wrap: wrap; }
+  /* Editor de texto com formatação */
+  .editor-rico { border: 1px solid var(--borda-forte); border-radius: var(--raio-p); background: var(--sup); }
+  .editor-rico:focus-within { border-color: var(--azul); box-shadow: 0 0 0 4px var(--azul-c); }
+  .editor-rico.leitura { background: var(--sup-2); }
+  .rico-barra { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--borda); background: var(--sup-2);
+    border-radius: var(--raio-p) var(--raio-p) 0 0; }
+  .rico-btn { border: 0; background: transparent; color: var(--texto-2, var(--texto)); padding: 3px 8px; border-radius: 6px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .rico-btn:hover { background: var(--hover); }
+  .rico-area { min-height: 90px; max-height: 520px; overflow: auto; padding: 10px 12px; line-height: 1.5; outline: none; resize: vertical; }
+  .editor-rico.grande .rico-area { min-height: 150px; }
+  .rico-area:empty::before { content: attr(data-placeholder); color: var(--texto-3); }
+  .rico-area p, .texto-rico p { margin: 0 0 .45em; }
+  .rico-area ul, .rico-area ol, .texto-rico ul, .texto-rico ol { margin: 0 0 .45em; padding-left: 1.6em; }
+  .rico-area table, .texto-rico table { border-collapse: collapse; margin: 0 0 .6em; width: auto; }
+  .rico-area td, .rico-area th, .texto-rico td, .texto-rico th { border: 1px solid var(--borda-forte); padding: 4px 8px; vertical-align: top; }
+  .rico-area th, .texto-rico th { background: var(--sup-2); }
+  .campo-destacado.rico-area { box-shadow: 0 0 0 3px var(--ambar); }
   .tag-auto { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px;
     font-weight: 600; color: var(--verde, #15803d); background: rgba(21, 128, 61, .09); vertical-align: middle; cursor: help; }
   .origem-auto { margin-top: 4px; }

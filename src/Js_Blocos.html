@@ -7,7 +7,7 @@ function sugestaoHtml(c, ed) {
   if (!s || !ed) return '';
   var atual = S.tar.valores[c.chave];
   if (atual !== undefined && String(atual) === String(s.valor)) return '';
-  var exibir = c.tipo === 'moeda' ? brl(s.valor) : String(s.valor);
+  var exibir = c.tipo === 'moeda' ? brl(s.valor) : RICO.ehHtml(s.valor) ? RICO.texto(s.valor) : String(s.valor);
   if (exibir.length > 220) exibir = exibir.slice(0, 220) + '…';
   if (s.mudou) {
     return '<div class="sugestao mudou">' + ic('info', 14) + ' <b>O dado de origem mudou</b> <span class="ajuda">(' +
@@ -63,7 +63,7 @@ function secaoHtml(c, w, ed) {
   var v = w.valores[c.chave] || '';
   var nsa = permiteNsa(c) && w.valores[c.chave + '_nsa'] === 'true';
   var filhos = w.campos.filter(function (x) { return x.secao === c.chave && avaliarCondicao(x.condicao, w.valores); });
-  var ok = String(v).trim() !== '' && !filhos.some(function (x) { return x.obrigatorio && vazioCampo(x, w.valores[x.chave]); });
+  var ok = RICO.texto(v).trim() !== '' && !filhos.some(function (x) { return x.obrigatorio && vazioCampo(x, w.valores[x.chave]); });
   var aberta = !ok || filhos.some(function (x) { return vazioCampo(x, w.valores[x.chave]); }) || (S.secoesAbertas || {})[c.chave];
   var ico = ok ? (nsa ? '<span class="ajuda">—</span>' : '<span style="color:var(--verde)">' + ic('check', 16) + '</span>') : '<span class="ponto"></span>';
   var dis = ed ? '' : ' disabled';
@@ -73,8 +73,8 @@ function secaoHtml(c, w, ed) {
     (c.ajuda ? '<div class="ajuda">' + esc(c.ajuda) + '</div>' : '') +
     (permiteNsa(c) ? '<label class="check" style="font-weight:normal"><input type="checkbox" name="' + esc(c.chave) + '_nsa" data-change="nsa"' +
       (nsa ? ' checked' : '') + dis + '> Não se aplica <span class="ajuda">(art. 18, §2º — justifique abaixo)</span></label>' : '') +
-    '<textarea class="grande" name="' + esc(c.chave) + '" placeholder="' + (nsa ? 'Justificativa do “Não se aplica”' : 'Texto da seção') + '"' + dis + '>' +
-    esc(v) + '</textarea>' + origemTexto(c) + sugestaoHtml(c, ed) +
+    RICO.editor(c.chave, v, ed, { grande: true, placeholder: nsa ? 'Justificativa do “Não se aplica”' : 'Texto da seção — digite ou cole (a formatação é mantida)' }) +
+    origemTexto(c) + sugestaoHtml(c, ed) +
     w.campos.filter(function (x) { return x.secao === c.chave; }).map(function (x) {
       return '<div class="campo-da-secao"' + atribCondicao(x, w.valores) + '>' + campoHtml(x, w.valores[x.chave], ed, true) + '</div>';
     }).join('') + '</div></details>';
@@ -129,7 +129,7 @@ function campoHtml(c, valor, ed, dentroDaSecao) {
   var rot = '<label>' + esc(c.rotulo) + (c.obrigatorio ? ' <span class="obrig">*</span>' : '') + origemHtml(c) + '</label>';
   var inp;
   switch (c.tipo) {
-    case 'textoLongo': inp = '<textarea name="' + esc(c.chave) + '"' + dis + '>' + esc(v) + '</textarea>'; break;
+    case 'textoLongo': inp = RICO.editor(c.chave, v, ed); break;
     case 'inteiro': inp = '<input type="number" step="1" min="0" inputmode="numeric" data-inteiro="1" name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>'; break;
     case 'numero': case 'moeda': inp = '<input type="number" step="' + (c.tipo === 'moeda' ? '0.01' : 'any') + '" name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>'; break;
     case 'data': inp = '<input type="date" name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>'; break;

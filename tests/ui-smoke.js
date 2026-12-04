@@ -173,7 +173,7 @@ function montarHtml() {
   await page.waitForSelector('#bloco-form details.secao');
   if ((await page.$$('#bloco-form details.secao')).length !== 13) throw new Error('ETP deveria ter 13 seções');
   // Inciso I já preenchido com a necessidade do DFD (etiqueta "automático", editável)
-  if (!(await page.inputValue('[name=etpNecessidade]')).startsWith('Garantir a continuidade')) throw new Error('Necessidade do DFD não preenchida');
+  if (!(await page.textContent('[name=etpNecessidade]')).startsWith('Garantir a continuidade')) throw new Error('Necessidade do DFD não preenchida');
   await page.waitForSelector('details[data-secao=etpNecessidade] summary .tag-auto');
   await foto('18-etp-automatico');
   // Sem "Não se aplica": todos os itens são texto obrigatório
@@ -195,9 +195,33 @@ function montarHtml() {
     etpProvidencias: 'Designação de fiscais.', etpCorrelatas: 'Hospedagem do SGS.', etpPosicionamento: 'A contratação é adequada.' };
   await page.click('[data-acao=expandirSecoes]');
   for (const [k, v] of Object.entries(textos)) await page.fill('[name=' + k + ']', v);
+  // Colar do Word/Google Docs: formatação mantida (negrito, lista, tabela) e lixo do Word removido
+  const colado = '<html><head><style>p{color:red}</style></head><body><b style="font-weight:normal" id="docs-internal-guid-1">' +
+    '<p><span style="font-weight:700">Requisitos</span> da contratação:</p><ul><li><p>Equipe com <i>experiência</i> em Java;</p></li>' +
+    '<li><p>Plantão 24x7.</p></li></ul></b>' +
+    '<p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">1.<span> </span></span>Primeiro passo</p>' +
+    '<p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">2.<span> </span></span>Segundo passo</p>' +
+    '<table><tr><td>Perfil</td><td>Qtd</td></tr><tr><td>Analista</td><td>2</td></tr></table><script>window.x=1</script></body></html>';
+  await page.click('[name=etpRequisitos]');
+  await page.evaluate((html) => document.execCommand('selectAll'), null);
+  await page.evaluate((html) => {
+    const dt = new DataTransfer();
+    dt.setData('text/html', html);
+    dt.setData('text/plain', 'Requisitos da contratação');
+    document.querySelector('[name=etpRequisitos]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, colado);
+  const htmlEditor = await page.$eval('[name=etpRequisitos]', (e) => RICO.limpar(e.innerHTML));
+  const esperado = '<p><strong>Requisitos</strong> da contratação:</p><ul><li>Equipe com <em>experiência</em> em Java;</li><li>Plantão 24x7.</li></ul>' +
+    '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol><table><tr><td>Perfil</td><td>Qtd</td></tr><tr><td>Analista</td><td>2</td></tr></table>';
+  if (htmlEditor !== esperado) throw new Error('Texto colado com formatação incorreta:\n' + htmlEditor);
   await page.selectOption('[name=registradoPCA]', 'SIM');
   await page.click('text=Salvar dados');
   await esperarCarregar();
+  if (ok('detalharProcesso', p2.id).variaveis.etpRequisitos !== esperado) throw new Error('Formatação não gravada');
+  await page.$eval('details[data-secao=etpRequisitos]', (d) => { d.open = true; d.scrollIntoView(); });
+  await foto('19-texto-colado-formatado');
+  // Sem alteração, o valor gravado é devolvido igual (não marca o campo como alterado)
+  if (!(await page.$eval('[name=etpRequisitos]', (e) => RICO.valor(e) === S.tar.valores.etpRequisitos))) throw new Error('Editor sem alteração deveria devolver o valor gravado');
   await page.click('label:has-text("ETP revisado") input');
   await esperarCarregar();
   await page.waitForFunction(() => /13 de 13/.test(document.querySelector('#bloco-form h3').textContent));

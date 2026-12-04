@@ -278,6 +278,7 @@ function lerArquivo(input) {
 function valoresForm(raiz) {
   var v = {};
   $$('[name]', raiz).forEach(function (el) {
+    if (el.dataset.rico) { v[el.getAttribute('name')] = RICO.valor(el); return; } // texto com formatação
     if (el.type === 'radio') { if (el.checked) v[el.name] = el.value; return; }
     if (el.dataset.multi) { v[el.name] = v[el.name] || []; if (el.checked) v[el.name].push(el.value); return; }
     if (el.type === 'checkbox') { v[el.name] = el.checked; return; }

@@ -1,0 +1,223 @@
+<script>
+/* Js_Rico — Editor de texto com formatação dos campos abertos (seções do ETP/TR e textos longos).
+ * Ao colar do Word, Google Docs ou de uma página, mantém negrito, itálico, sublinhado,
+ * listas (com marcador ou numeradas, com níveis), tabelas e parágrafos. Grava HTML
+ * simples (p, br, strong, em, u, ul, ol, li, table, tr, th, td), igual ao do servidor (09_TextoRico). */
+var RICO = {
+  ehHtml: function (v) {
+    return /<(p|br|ul|ol|li|strong|b|em|i|u|table|tr|td|th|h[1-6]|div|span)\b[^>]*>/i.test(String(v === null || v === undefined ? '' : v));
+  },
+  /** Texto puro: cada linha um parágrafo (linha em branco preservada). */
+  deTexto: function (t) {
+    if (t === null || t === undefined || String(t) === '') return '';
+    return String(t).replace(/\r\n?/g, '\n').split('\n').map(function (l) {
+      return l === '' ? '<p><br></p>' : '<p>' + esc(l) + '</p>';
+    }).join('');
+  },
+  paraHtml: function (v) {
+    if (v === null || v === undefined || String(v) === '') return '';
+    return RICO.ehHtml(v) ? RICO.limpar(v) : RICO.deTexto(v);
+  },
+  texto: function (v) {
+    if (!RICO.ehHtml(v)) return String(v === null || v === undefined ? '' : v);
+    var d = new DOMParser().parseFromString('<body>' + RICO.limpar(v).replace(/<\/(p|li|tr)>/g, '\n</$1>') + '</body>', 'text/html');
+    return d.body.textContent.replace(/\n+$/, '');
+  },
+
+  IGNORAR: { SCRIPT: 1, STYLE: 1, META: 1, LINK: 1, TITLE: 1, HEAD: 1, XML: 1, 'O:P': 1, svg: 1, SVG: 1, IMG: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1 },
+  BLOCO: { P: 1, DIV: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, UL: 1, OL: 1, LI: 1, TABLE: 1, BLOCKQUOTE: 1, PRE: 1, SECTION: 1, ARTICLE: 1, HEADER: 1, FOOTER: 1 },
+
+  /** Formato herdado de um elemento (inclui os estilos inline do Word e do Google Docs). */
+  _fmt: function (el, base) {
+    var f = { b: base.b, i: base.i, u: base.u };
+    var t = el.nodeName;
+    var st = el.getAttribute ? (el.getAttribute('style') || '') : '';
+    if (/^(B|STRONG|H[1-6])$/.test(t)) f.b = true;
+    if (/^(I|EM)$/.test(t)) f.i = true;
+    if (t === 'U' || t === 'INS') f.u = true;
+    var fw = st.match(/font-weight\s*:\s*([a-z0-9]+)/i);
+    if (fw) f.b = /bold|bolder|[6-9]00/i.test(fw[1]);
+    var fs = st.match(/font-style\s*:\s*([a-z]+)/i);
+    if (fs) f.i = /italic|oblique/i.test(fs[1]);
+    if (/text-decoration[^;]*underline/i.test(st)) f.u = true;
+    return f;
+  },
+  /** Parágrafo de lista do Word (sem <li>): "MsoListParagraph" / "mso-list". */
+  _itemWord: function (el) {
+    return el.nodeName === 'P' && (/MsoList/i.test(el.className || '') || /mso-list\s*:\s*l\d/i.test(el.getAttribute('style') || ''));
+  },
+  _runs: function (no, f, runs) {
+    if (no.nodeType === 3) { runs.push({ t: no.nodeValue.replace(/[\r\n\t ]+/g, ' '), b: f.b, i: f.i, u: f.u }); return; }
+    if (no.nodeType !== 1 || RICO.IGNORAR[no.nodeName]) return;
+    if (/mso-list\s*:\s*ignore/i.test(no.getAttribute('style') || '')) return; // marcador "·" do Word
+    if (no.nodeName === 'BR') { runs.push({ br: true }); return; }
+    var g = RICO._fmt(no, f);
+    var bloco = RICO.BLOCO[no.nodeName];
+    if (bloco && runs.length && !runs[runs.length - 1].br) runs.push({ br: true });
+    for (var c = no.firstChild; c; c = c.nextSibling) RICO._runs(c, g, runs);
+    if (bloco && runs.length && !runs[runs.length - 1].br) runs.push({ br: true });
+  },
+  /** Trechos com formato → HTML (une trechos vizinhos com o mesmo formato). */
+  _inline: function (runs) {
+    var lista = [];
+    runs.forEach(function (r) {
+      var u = lista[lista.length - 1];
+      if (!r.br && u && !u.br && u.b === r.b && u.i === r.i && u.u === r.u) u.t += r.t;
+      else lista.push(Object.assign({}, r));
+    });
+    while (lista.length && lista[lista.length - 1].br) lista.pop();
+    while (lista.length && lista[0].br) lista.shift();
+    var h = lista.map(function (r) {
+      if (r.br) return '<br>';
+      var s = esc(r.t).replace(/ /g, '&nbsp;');
+      if (r.u) s = '<u>' + s + '</u>';
+      if (r.i) s = '<em>' + s + '</em>';
+      if (r.b) s = '<strong>' + s + '</strong>';
+      return s;
+    }).join('');
+    return h.replace(/^(\s|&nbsp;)+|(\s|&nbsp;)+$/g, '');
+  },
+  _inlineDe: function (no, f) { var r = []; RICO._runs(no, f, r); return RICO._inline(r); },
+
+  /** Converte um nó (conteúdo colado ou do editor) em HTML limpo. */
+  _blocos: function (pai, f) {
+    var out = [], pend = [];
+    var listaWord = null;
+    var flush = function () {
+      var h = RICO._inline(pend);
+      pend = [];
+      if (h !== '') out.push('<p>' + h + '</p>');
+    };
+    var fecharWord = function () { if (listaWord) { out.push('<' + listaWord.tag + '>' + listaWord.itens.join('') + '</' + listaWord.tag + '>'); listaWord = null; } };
+    for (var no = pai.firstChild; no; no = no.nextSibling) {
+      if (no.nodeType === 1 && RICO.IGNORAR[no.nodeName]) continue;
+      if (no.nodeType === 8) continue;
+      var nome = no.nodeType === 1 ? no.nodeName : '';
+      if (nome && RICO._itemWord(no)) {
+        flush();
+        var marcador = (no.textContent || '').trim().slice(0, 4);
+        var tag = /^(\d+|[a-z]|[ivx]+)[.)]/i.test(marcador) ? 'ol' : 'ul';
+        if (!listaWord || listaWord.tag !== tag) { fecharWord(); listaWord = { tag: tag, itens: [] }; }
+        listaWord.itens.push('<li>' + RICO._inlineDe(no, RICO._fmt(no, f)) + '</li>');
+        continue;
+      }
+      if (nome && RICO.BLOCO[nome]) fecharWord();
+      // Elemento de linha que envolve blocos (ex.: Google Docs: <b style="font-weight:normal"><p>…</p><ul>…</ul></b>)
+      if (nome && !RICO.BLOCO[nome] && no.querySelector && no.querySelector('p,div,ul,ol,li,table,h1,h2,h3,h4,h5,h6')) {
+        flush();
+        fecharWord();
+        out.push(RICO._blocos(no, RICO._fmt(no, f)));
+        continue;
+      }
+      if (!nome || !RICO.BLOCO[nome]) {
+        if (no.nodeType === 3 && !pend.length && !no.nodeValue.trim()) continue;
+        if (nome === 'BR' && !pend.length) { fecharWord(); out.push('<p><br></p>'); continue; }
+        if (no.nodeType === 3 || nome) fecharWord();
+        RICO._runs(no, f, pend);
+        continue;
+      }
+      flush();
+      var g = RICO._fmt(no, f);
+      if (nome === 'UL' || nome === 'OL') { out.push(RICO._lista(no, g)); continue; }
+      if (nome === 'LI') { out.push('<ul>' + RICO._item(no, g) + '</ul>'); continue; }
+      if (nome === 'TABLE') { out.push(RICO._tabela(no, g)); continue; }
+      var temBloco = Array.prototype.some.call(no.childNodes, function (c) { return c.nodeType === 1 && RICO.BLOCO[c.nodeName]; });
+      if (temBloco) { out.push(RICO._blocos(no, g)); continue; }
+      var h = RICO._inlineDe(no, g);
+      out.push(h === '' ? '<p><br></p>' : '<p>' + h + '</p>');
+    }
+    flush();
+    fecharWord();
+    return out.join('');
+  },
+  _lista: function (el, f) {
+    var tag = el.nodeName === 'OL' ? 'ol' : 'ul';
+    var itens = [];
+    for (var c = el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      if (c.nodeName === 'LI') itens.push(RICO._item(c, f));
+      else if (c.nodeName === 'UL' || c.nodeName === 'OL') {
+        // Google Docs: sublista ao lado do item; vai para dentro do item anterior
+        var sub = RICO._lista(c, f);
+        if (itens.length) itens[itens.length - 1] = itens[itens.length - 1].replace(/<\/li>$/, sub + '</li>');
+        else itens.push('<li>' + sub + '</li>');
+      }
+    }
+    return itens.length ? '<' + tag + '>' + itens.join('') + '</' + tag + '>' : '';
+  },
+  _item: function (li, f) {
+    var g = RICO._fmt(li, f);
+    var runs = [], subs = '';
+    for (var c = li.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 1 && (c.nodeName === 'UL' || c.nodeName === 'OL')) subs += RICO._lista(c, g);
+      else RICO._runs(c, g, runs);
+    }
+    return '<li>' + RICO._inline(runs) + subs + '</li>';
+  },
+  _tabela: function (el, f) {
+    var linhas = Array.prototype.filter.call(el.querySelectorAll('tr'), function (tr) { return tr.closest('table') === el; });
+    var h = linhas.map(function (tr) {
+      return '<tr>' + Array.prototype.filter.call(tr.children, function (c) { return c.nodeName === 'TD' || c.nodeName === 'TH'; }).map(function (c) {
+        var t = c.nodeName.toLowerCase();
+        return '<' + t + '>' + RICO._inlineDe(c, t === 'th' ? Object.assign({}, f, { b: false }) : f) + '</' + t + '>';
+      }).join('') + '</tr>';
+    }).join('');
+    return h ? '<table>' + h + '</table>' : '';
+  },
+
+  /** HTML qualquer (colado, digitado ou gravado) → HTML limpo e sempre igual para o mesmo conteúdo. */
+  limpar: function (html) {
+    var src = String(html || '');
+    var d = new DOMParser().parseFromString(/<(html|body)\b/i.test(src) ? src : '<body>' + src + '</body>', 'text/html');
+    var h = RICO._blocos(d.body, { b: false, i: false, u: false });
+    var sem = h.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+    return sem === '' && h.indexOf('<table>') < 0 ? '' : h;
+  },
+
+  /** Editor (contenteditable) com a barra de formatação. */
+  editor: function (nome, valor, ed, opcoes) {
+    opcoes = opcoes || {};
+    var barra = ed ? '<div class="rico-barra" role="toolbar">' + [
+      ['bold', '<b>N</b>', 'Negrito (Ctrl+B)'], ['italic', '<i>I</i>', 'Itálico (Ctrl+I)'], ['underline', '<u>S</u>', 'Sublinhado (Ctrl+U)'],
+      ['insertUnorderedList', '• Lista', 'Lista com marcadores'], ['insertOrderedList', '1. Lista', 'Lista numerada'],
+      ['indent', '→', 'Aumentar nível da lista'], ['outdent', '←', 'Diminuir nível da lista'], ['removeFormat', 'Limpar', 'Remover formatação do trecho']
+    ].map(function (b) { return '<button type="button" class="rico-btn" data-rico-cmd="' + b[0] + '" title="' + b[2] + '">' + b[1] + '</button>'; }).join('') + '</div>' : '';
+    return '<div class="editor-rico' + (opcoes.grande ? ' grande' : '') + (ed ? '' : ' leitura') + '">' + barra +
+      '<div class="rico-area" name="' + esc(nome) + '" data-rico="1" contenteditable="' + (ed ? 'true' : 'false') + '"' +
+      ' data-placeholder="' + esc(opcoes.placeholder || 'Digite ou cole o texto (a formatação é mantida)') + '">' + RICO.paraHtml(valor) + '</div></div>';
+  },
+
+  /** Valor do editor para gravar; sem alteração, devolve o valor original (evita "alterado" só por marcação). */
+  valor: function (el) {
+    var h = RICO.limpar(el.innerHTML);
+    var nome = el.getAttribute('name');
+    var orig = S.tar && S.tar.valores ? S.tar.valores[nome] : undefined;
+    if (orig !== undefined && orig !== null && RICO.paraHtml(orig) === h) return orig;
+    return h;
+  }
+};
+
+try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* navegador sem suporte */ }
+// Colar: mantém a formatação de origem (Word, Google Docs, páginas) em HTML limpo
+document.addEventListener('paste', function (ev) {
+  var area = ev.target.closest && ev.target.closest('[data-rico]');
+  if (!area || area.getAttribute('contenteditable') !== 'true') return;
+  var cb = ev.clipboardData || window.clipboardData;
+  if (!cb) return;
+  var html = cb.getData('text/html');
+  var texto = cb.getData('text/plain');
+  var limpo = html ? RICO.limpar(html) : RICO.deTexto(texto);
+  if (!limpo && texto) limpo = RICO.deTexto(texto);
+  ev.preventDefault();
+  document.execCommand('insertHTML', false, limpo);
+});
+// Barra de formatação: mousedown para não perder a seleção do texto
+document.addEventListener('mousedown', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-rico-cmd]');
+  if (!b) return;
+  ev.preventDefault();
+  var area = b.closest('.editor-rico').querySelector('[data-rico]');
+  if (document.activeElement !== area && !area.contains(document.activeElement)) area.focus();
+  document.execCommand(b.dataset.ricoCmd, false, null);
+});
+</script>

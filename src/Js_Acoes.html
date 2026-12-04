@@ -194,7 +194,10 @@ var ACOES = {
     var s = S.tar.sugestoes[d.campo];
     var el = $('#bloco-form [name="' + d.campo + '"]');
     if (!s || !el) return;
-    if (el.dataset.multi) {
+    if (el.dataset.rico) {
+      el.innerHTML = RICO.paraHtml(s.valor);
+      el.focus();
+    } else if (el.dataset.multi) {
       var marcar = String(s.valor).split(';').map(function (x) { return x.trim(); });
       $$('#bloco-form [name="' + d.campo + '"]').forEach(function (x) { x.checked = marcar.indexOf(x.value) >= 0; });
     } else {
@@ -293,7 +296,7 @@ var ACOES = {
       var sec = rot.closest('details');
       if (sec) sec.open = true;
       // Campo dentro de uma seção: o rótulo é <label> (usa o campo dele); a seção em si: o texto da seção
-      var entrada = (rot.tagName === 'LABEL' ? rot.parentNode : (sec || rot.parentNode)).querySelector('textarea, input:not([type=checkbox]), select');
+      var entrada = (rot.tagName === 'LABEL' ? rot.parentNode : (sec || rot.parentNode)).querySelector('[data-rico], textarea, input:not([type=checkbox]), select');
       if (entrada) {
         setTimeout(function () { entrada.focus({ preventScroll: true }); }, 350);
         entrada.classList.add('campo-destacado');
@@ -350,8 +353,8 @@ var MUDANCAS = {
     if (item && !$('[name=descricao]', f).value) $('[name=descricao]', f).value = item.descricao || '';
   },
   nsa: function (el) {
-    var area = el.closest('.secao-corpo').querySelector('textarea');
-    area.placeholder = el.checked ? 'Justificativa do “Não se aplica”' : 'Texto da seção';
+    var area = el.closest('.secao-corpo').querySelector('[data-rico], textarea');
+    area.dataset.placeholder = el.checked ? 'Justificativa do “Não se aplica”' : 'Texto da seção';
     if (el.checked) area.focus();
   },
   atribuir: function (el) {

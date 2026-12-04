@@ -122,9 +122,14 @@ var DocumentoService = {
     campos.filter(function (c) { return c.tipo === 'secaoLei' || (c.tipo === 'tabela' && chavesSecoes.indexOf(c.secao) < 0); }).forEach(function (c) {
       corpo.appendParagraph(c.rotulo).setHeading(H.HEADING2);
       if (c.tipo === 'tabela') { self._escreverTabela(corpo, c, vars); return; }
-      Campos.textoDocumento(c, vars).split(/\r?\n/).forEach(function (linha) {
-        corpo.appendParagraph(linha).setAlignment(DocumentApp.HorizontalAlignment.JUSTIFY);
-      });
+      // Texto com a formatação do editor (negrito, listas, tabelas...)
+      if (Campos.naoSeAplica(c, vars)) {
+        Campos.textoDocumento(c, vars).split(/\r?\n/).forEach(function (linha) {
+          corpo.appendParagraph(linha).setAlignment(DocumentApp.HorizontalAlignment.JUSTIFY);
+        });
+      } else {
+        TextoRico.escrever(corpo, vars[c.chave], DocumentApp.HorizontalAlignment.JUSTIFY);
+      }
       // Campos complementares desta seção (ex.: valor estimado, registro no PCA)
       campos.filter(function (x) { return x.secao === c.chave && !Utils.vazio(vars[x.chave]); }).forEach(function (x) {
         if (x.tipo === 'tabela') { self._escreverTabela(corpo, x, vars); return; }

@@ -64,6 +64,7 @@ function valorDado(i) {
   if (i.tipo === 'data') return dataBR(v);
   if (i.tipo === 'simNao') return v === 'SIM' ? 'Sim' : v === 'NAO' ? 'Não' : esc(v);
   if (i.tipo === 'inteiro' && !isNaN(Number(v))) return Number(v).toLocaleString('pt-BR');
+  if (i.tipo === 'secaoLei' || i.tipo === 'textoLongo') return '<div class="texto-rico">' + RICO.paraHtml(v) + '</div>';
   return '<span class="texto-dado">' + esc(v) + '</span>';
 }
 
