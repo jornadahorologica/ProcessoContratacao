@@ -847,6 +847,13 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
   assert.strictEqual(env.ok('detalharProcesso', p.id).variaveis.unidadeDemandante, 'SEPLAG/COTIC');
 
+  // Processo antigo (DFD aberto antes da atualização, campos vazios): preenchido ao abrir a etapa
+  env.novaExecucao();
+  env.ctx.repo('Variaveis').filtrar((x) => x.processoId === p.id && x.chave === 'descricaoNecessidade')
+    .forEach((x) => env.ctx.repo('Variaveis').atualizar(x.id, { valor: '' }));
+  env.ctx.Db.gravar();
+  assert.strictEqual(env.ok('abrirTarefa', dfd.id).valores.descricaoNecessidade, 'Licenças de escritório');
+
   // Adiantar: etapa futura aberta, dados gravados e a etapa começa pronta
   const tr = env.ok('abrirEtapa', p.id, 'TR');
   assert.ok(tr.antecipada && !tr.ativa);

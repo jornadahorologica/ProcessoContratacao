@@ -303,8 +303,12 @@ var ProcessoService = {
 
   _areaDeTrabalho: function (p, etapa, t) {
     var blocos = ConfigService.blocos(etapa);
-    var vars = Variaveis.mapa(p.id);
     var futura = t.status === 'NAO_INICIADA';
+    // Campos "[AUTO]" ainda vazios (ex.: DFD de processo criado antes da atualização): preenche ao abrir
+    if (p.status === STATUS_PROCESSO.EM_ANDAMENTO && (futura || STATUS_TAREFA_ATIVOS.indexOf(t.status) >= 0)) {
+      Campos.preencherAutomaticos(p, etapa.codigo);
+    }
+    var vars = Variaveis.mapa(p.id);
     var r = {
       antecipada: futura && p.status === STATUS_PROCESSO.EM_ANDAMENTO,
       tarefa: t,
