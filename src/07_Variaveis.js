@@ -10,6 +10,13 @@ var Variaveis = {
     return r;
   },
 
+  /** Etapa em que cada variável foi gravada: { chave: etapaCodigo } */
+  origens: function (processoId) {
+    var r = {};
+    repo('Variaveis').onde({ processoId: processoId }).forEach(function (v) { r[v.chave] = v.etapaCodigo || ''; });
+    return r;
+  },
+
   definir: function (processoId, chave, valor, etapaCodigo) {
     var r = repo('Variaveis');
     var existente = r.filtrar(function (v) { return v.processoId === processoId && v.chave === chave; })[0];

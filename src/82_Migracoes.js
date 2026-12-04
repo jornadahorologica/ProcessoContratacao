@@ -496,6 +496,152 @@ var Migracoes = {
             'CECOC entram na aba Diligências. Pregão: segue para a análise das propostas recebidas. Contratação direta: o processo é encerrado no sistema.'
         });
       }
+    },
+    {
+      versao: 11,
+      descricao: 'Preenchimento automático com os dados já informados (ETP, TR, modalidade e pré-reserva), valor estimado = média ' +
+        'da pesquisa de preços, códigos do catálogo SEPLAG em lista, dotação só com código e fonte, BID antes da dotação ' +
+        '(regra dos US$ 750 mil), Portaria nº 94/2024 na instrução e pré-reserva assinada só pela COTIC',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        var etapa = function (cod, alt) { if (repo('cfg_Etapas').obter(F + '.' + cod)) repo('cfg_Etapas').atualizar(F + '.' + cod, alt); };
+        var campo = function (etapaCod, id, o) {
+          M.upsert('cfg_Campos', Object.assign({
+            id: F + '.' + etapaCod + '.' + id, fluxoId: F, etapaCodigo: etapaCod, tipo: 'texto', obrigatorio: true,
+            opcoes: '', ajuda: '', valorPadrao: '', linha: '', secao: '', condicao: ''
+          }, o));
+        };
+        var AUTO = '[AUTO]';
+        var DOTACOES = 'codigo|Código da dotação orçamentária|texto;fonte|Fonte|selecao|Tesouro,BID';
+        var FONTE_PADRAO = '{"fonte": "{{bid|SIM=BID,NAO=Tesouro}}"}';
+
+        // --- ETP: dados do DFD e da pesquisa de preços (média) entram sozinhos; continuam editáveis
+        M.ajustarCampo(F, 'ETP', 'etpNecessidade', { valorPadrao: AUTO + '{{descricaoNecessidade}}' });
+        M.ajustarCampo(F, 'ETP', 'etpQuantidades', { valorPadrao: AUTO + '{{quantidadeDFD|milhar}} {{unidadeMedidaDFD|sigla}}' });
+        M.ajustarCampo(F, 'ETP', 'valorEstimadoEtp', {
+          valorPadrao: AUTO + '[VALOR_SOLUCAO]',
+          ajuda: 'Média das cotações consideradas na pesquisa de preços (preenchido sozinho quando já houver cotações — a pesquisa ' +
+            'pode ser adiantada). Sem cotações, informe uma estimativa: o mapa comparativo avisa se ficar diferente.'
+        });
+        M.ajustarCampo(F, 'ETP', 'etpEstimativaValor', { valorPadrao: AUTO + '[MEMORIA_VALOR]' });
+        M.ajustarCampo(F, 'ETP', 'contratadaEtice', {
+          ajuda: 'SIM = contratação direta com a ETICE (a instrução exige proposta, estatuto, CND, CRC, documento com foto do ' +
+            'assinante do contrato, comprovante de endereço e a justificativa para contratação direta). NÃO = licitação (pregão). ' +
+            'Nos dois casos o valor estimado é a média das cotações da pesquisa de preços.'
+        });
+
+        // --- Natureza contínua: modelo da justificativa já entra no campo
+        var justif = repo('cfg_Campos').obter(F + '.NATUREZA.JUSTIF');
+        if (justif && justif.valorPadrao && String(justif.valorPadrao).indexOf(AUTO) !== 0) {
+          repo('cfg_Campos').atualizar(justif.id, { valorPadrao: AUTO + justif.valorPadrao });
+        }
+
+        // --- TR: seções que repetem o ETP
+        M.ajustarCampo(F, 'TR', 'trObjeto', { valorPadrao: AUTO + '{{objeto}}' });
+        M.ajustarCampo(F, 'TR', 'trEspecificacoes', {
+          valorPadrao: AUTO + '{{etpQuantidades}}\n\nValor estimado da contratação: {{valorEstimadoEtp|moeda}}.'
+        });
+        M.ajustarCampo(F, 'TR', 'trNecessidade', { valorPadrao: AUTO + '{{etpNecessidade}}' });
+        M.ajustarCampo(F, 'TR', 'trSolucao', { valorPadrao: AUTO + '{{etpSolucao}}' });
+
+        // --- Modalidade: parâmetros marcados conforme as fontes das cotações
+        M.ajustarCampo(F, 'MODALIDADE', 'modalidadePesquisa', {
+          valorPadrao: AUTO + '[MODALIDADE_FONTES]',
+          ajuda: 'Marcados conforme as fontes das cotações consideradas na pesquisa de preços (Lei 14.133/2021, art. 23, §1º). Revise se preciso.'
+        });
+
+        // --- Código do item: um ou mais códigos do Catálogo SEPLAG; a descrição do catálogo é só referência
+        M.remover('cfg_Campos', function (c) {
+          return c.fluxoId === F && c.etapaCodigo === 'COD_ITEM' && ['codigoItem', 'catalogoItem', 'descricaoItem'].indexOf(c.chave) >= 0;
+        });
+        campo('COD_ITEM', 'ITENS', {
+          chave: 'itensCatalogo', rotulo: 'Itens no Catálogo SEPLAG', tipo: 'tabela', ordem: 1,
+          opcoes: 'codigo|Código SEPLAG|texto;referencia|Descrição de referência no catálogo|textoLongo',
+          ajuda: 'Uma linha por item. A descrição do catálogo não precisa ser idêntica ao objeto: escolha o código "referente" ' +
+            '(mesma finalidade, métrica, tecnologia…) que o diferencie dos demais e contemple o objeto. ' +
+            'A descrição do objeto continua sendo a do processo (DFD/ETP/TR).'
+        });
+        // processos em andamento: texto antigo vira a primeira linha da tabela
+        var vars = repo('Variaveis');
+        vars.filtrar(function (v) { return v.chave === 'codigoItem' && !Utils.vazio(v.valor); }).forEach(function (v) {
+          var ja = vars.filtrar(function (x) { return x.processoId === v.processoId && x.chave === 'itensCatalogo'; })[0];
+          if (ja) return;
+          vars.inserir({ processoId: v.processoId, chave: 'itensCatalogo', valor: JSON.stringify([{ codigo: v.valor, referencia: '' }]),
+            etapaCodigo: 'COD_ITEM', atualizadoEm: Utils.agora(), atualizadoPor: v.atualizadoPor || '' });
+        });
+
+        // --- BID antes da dotação: TR → BID → (Tramitação BID) → Dotação → Pré-reserva
+        etapa('BID', {
+          ordem: 140, blocos: 'F,A',
+          descricao: 'A contratação é financiada pelo BID? Define o destinatário da dotação (UCP se BID, CEFIN se Tesouro) e, ' +
+            'acima de US$ 750 mil, exige a Justificativa para Contratação Direta (GN-2349-15) na instrução.'
+        });
+        campo('BID', 'LIMITE', {
+          chave: 'acimaLimiteBid', rotulo: 'Valor estimado acima de US$ 750 mil?', tipo: 'simNao', ordem: 1, condicao: 'bid == SIM',
+          ajuda: 'Converta o valor estimado do processo pela cotação do dólar do dia. SIM: a instrução exige a Justificativa para ' +
+            'Contratação Direta (GN-2349-15).'
+        });
+        etapa('BID_TRAMITE', { ordem: 150 });
+        etapa('DOTACAO', {
+          ordem: 160,
+          descricao: 'Solicite a dotação orçamentária por e-mail (com o ETP e o TR): à UCP quando a contratação for financiada ' +
+            'pelo BID, ou à CEFIN quando for com recursos do Tesouro. Registre o envio, o retorno e o(s) código(s) da dotação com a fonte.'
+        });
+        etapa('PRE_RESERVA', { ordem: 170 });
+        var T = function (id, o) { if (repo('cfg_Transicoes').obter(F + '.' + id)) repo('cfg_Transicoes').atualizar(F + '.' + id, o); };
+        T('T16', { origem: 'TR', destino: 'BID', condicao: '', rotulo: '' });
+        T('T17', { origem: 'DOTACAO', destino: 'PRE_RESERVA', condicao: '', rotulo: '' });
+        T('T18', { origem: 'BID', destino: 'BID_TRAMITE', condicao: 'bid == SIM', rotulo: 'Sim' });
+        T('T19', { origem: 'BID', destino: 'DOTACAO', condicao: 'bid == NAO', rotulo: 'Não' });
+        T('T20', { origem: 'BID_TRAMITE', destino: 'DOTACAO', condicao: '', rotulo: '' });
+
+        // --- Dotação: só código e fonte (sem valor); a mesma lista segue para a pré-reserva
+        M.remover('cfg_Campos', function (c) {
+          return c.fluxoId === F && c.etapaCodigo === 'DOTACAO' && ['programa', 'acao', 'fonteRecurso', 'valorDotacao'].indexOf(c.chave) >= 0;
+        });
+        campo('DOTACAO', 'DOTACOES', {
+          chave: 'dotacoes', rotulo: 'Código(s) da(s) Dotação(ões) Orçamentária(s)', tipo: 'tabela', ordem: 1,
+          opcoes: DOTACOES, valorPadrao: FONTE_PADRAO,
+          ajuda: 'Uma linha por dotação: código e fonte (a dotação não tem valor em R$; ela indica a área/tipo da despesa).'
+        });
+        M.ajustarCampo(F, 'PRE_RESERVA', 'dotacoes', { ordem: 20, opcoes: DOTACOES, valorPadrao: FONTE_PADRAO,
+          ajuda: 'Vêm da etapa de dotação; confira.' });
+
+        // --- Pré-reserva: campos do formulário (vários já preenchidos) e assinatura só da COTIC
+        var pr = [
+          ['NUP', 'nupPreReserva', 'NUP (nº do processo no SUITE)', 'texto', AUTO + '{{numeroSuite}}', 'pr1', ''],
+          ['TIPO', 'tipoPreReserva', 'Tipo de pré-reserva', 'texto', '', 'pr1', ''],
+          ['MODALIDADE', 'modalidadeLicitacao', 'Modalidade de licitação', 'selecao', AUTO + '[MODALIDADE_LICITACAO]', 'pr2',
+            'Pregão eletrônico;Contratação direta (dispensa/inexigibilidade);Adesão a ata de registro de preços;Concorrência'],
+          ['VALOR', 'valorPreReserva', 'Valor total (R$)', 'moeda', AUTO + '{{valorEstimado}}', 'pr2', ''],
+          ['OBJETO', 'objetoPreReserva', 'Objeto', 'textoLongo', AUTO + '{{objeto}}', '', ''],
+          ['ORDENADOR', 'ordenadorDespesa', 'Ordenador de despesa', 'texto', '', 'pr3', ''],
+          ['REGIAO', 'regiaoPreReserva', 'Região', 'texto', AUTO + 'GRANDE FORTALEZA', 'pr3', ''],
+          ['ACAO', 'acaoOrcamentaria', 'Ação orçamentária', 'texto', '', 'pr3', '']
+        ];
+        pr.forEach(function (x, i) {
+          campo('PRE_RESERVA', x[0], { chave: x[1], rotulo: x[2], tipo: x[3], valorPadrao: x[4], linha: x[5], opcoes: x[6], ordem: 10 + i });
+        });
+        M.remover('cfg_Assinaturas', function (a) { return a.tipoDocumento === 'PRE_RESERVA' && a.ordem !== 1; });
+        etapa('PRE_RESERVA', { descricao: 'Formulário de pré-reserva: confira os dados (vários já vêm do processo) e complete os demais. ' +
+          'Assinado pela COTIC.' });
+
+        // --- DFD: a assinatura é cobrada na instrução (não trava a etapa)
+        repo('cfg_ChecklistItens').filtrar(function (i) { return i.fluxoId === F && i.etapaCodigo === 'DFD' && /assinado/i.test(i.descricao); })
+          .forEach(function (i) { repo('cfg_ChecklistItens').atualizar(i.id, { obrigatorio: false }); });
+
+        // --- Instrução: Portaria nº 94/2024 (serviço continuado) e justificativa da contratação direta (ETICE ou BID > US$ 750 mil)
+        M.upsert('cfg_DocumentosTipo', {
+          codigo: 'PORTARIA_94', nome: 'Portaria nº 94/2024 (serviço continuado)', pasta: 'Justificativa', modeloId: '',
+          exigidoInstrucao: true, condicao: 'naturezaContinua == SIM', ordem: 5
+        });
+        if (repo('cfg_DocumentosTipo').obter('JUSTIFICATIVA_DIRETA')) {
+          repo('cfg_DocumentosTipo').atualizar('JUSTIFICATIVA_DIRETA', {
+            nome: 'Justificativa para contratação direta (GN-2349-15)',
+            condicao: 'contratadaEtice == SIM || bid == SIM && acimaLimiteBid == SIM'
+          });
+        }
+      }
     }
   ]
 };

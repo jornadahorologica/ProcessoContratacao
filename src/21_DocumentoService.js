@@ -40,7 +40,7 @@ var DocumentoService = {
       ? Number(proc.valorEstimado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
     dados.dataAtual = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
     var vars = Variaveis.mapa(proc.id);
-    Object.keys(vars).forEach(function (k) { if (k.indexOf('checklist.') !== 0) dados[k] = vars[k]; });
+    Object.keys(vars).forEach(function (k) { if (!/^(checklist|auto)\./.test(k)) dados[k] = vars[k]; });
     // Campos formatados para documento ("Não se aplica", moeda, Sim/Não)
     (ConfigService.carregar().cfg_Campos || []).forEach(function (c) {
       if (c.fluxoId === proc.fluxoId && vars.hasOwnProperty(c.chave)) dados[c.chave] = Campos.textoDocumento(c, vars);

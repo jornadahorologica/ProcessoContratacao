@@ -87,7 +87,7 @@ var AssinaturaService = {
     var ultima = '';
     repo('Variaveis').onde({ processoId: doc.processoId }).forEach(function (v) {
       if (v.chave === 'cotacoesAlteradasEm' && doc.tipoCodigo === 'MAPA_PRECOS') { if (v.valor > ultima) ultima = v.valor; return; }
-      if (ignorar[v.chave] || /^checklist\./.test(v.chave) || lista.indexOf(v.etapaCodigo) < 0) return;
+      if (ignorar[v.chave] || /^(checklist|auto)\./.test(v.chave) || lista.indexOf(v.etapaCodigo) < 0) return;
       if (v.atualizadoEm > ultima) ultima = v.atualizadoEm;
     });
     return !!ultima && ultima > doc.criadoEm;

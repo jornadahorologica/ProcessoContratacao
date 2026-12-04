@@ -9,8 +9,23 @@ function sugestaoHtml(c, ed) {
   if (atual !== undefined && String(atual) === String(s.valor)) return '';
   var exibir = c.tipo === 'moeda' ? brl(s.valor) : String(s.valor);
   if (exibir.length > 220) exibir = exibir.slice(0, 220) + '…';
+  if (s.mudou) {
+    return '<div class="sugestao mudou">' + ic('info', 14) + ' <b>O dado de origem mudou</b> <span class="ajuda">(' +
+      esc(String(s.origem).replace(/^o dado de origem mudou — /, '')) + ')</span>: ' + esc(exibir) +
+      ' <button class="btn sec peq" data-acao="usarSugestao" data-campo="' + esc(c.chave) + '">Atualizar</button></div>';
+  }
   return '<div class="sugestao">' + ic('lampada', 14) + ' <b>Sugestão</b> <span class="ajuda">(' + esc(s.origem) + ')</span>: ' + esc(exibir) +
     ' <button class="btn sec peq" data-acao="usarSugestao" data-campo="' + esc(c.chave) + '">Usar</button></div>';
+}
+
+/** Etiqueta dos campos preenchidos automaticamente com dados já informados (cfg_Campos.valorPadrao "[AUTO]"). */
+function origemHtml(c) {
+  var o = S.tar && S.tar.automaticos && S.tar.automaticos[c.chave];
+  return o ? ' <span class="tag-auto" title="' + esc(o) + ' — pode editar">' + ic('check', 11) + 'automático</span>' : '';
+}
+function origemTexto(c) {
+  var o = S.tar && S.tar.automaticos && S.tar.automaticos[c.chave];
+  return o ? '<div class="ajuda origem-auto">' + esc(o) + '. Pode editar.</div>' : '';
 }
 
 function permiteNsa(c) { return c.tipo === 'secaoLei' && /(^|[,;\s])NSA($|[,;\s])/i.test(c.opcoes || ''); }
@@ -53,13 +68,13 @@ function secaoHtml(c, w, ed) {
   var ico = ok ? (nsa ? '<span class="ajuda">—</span>' : '<span style="color:var(--verde)">' + ic('check', 16) + '</span>') : '<span class="ponto"></span>';
   var dis = ed ? '' : ' disabled';
   return '<details class="secao' + (ok ? ' ok' : '') + '"' + (aberta ? ' open' : '') + ' data-secao="' + esc(c.chave) + '"' + atribCondicao(c, w.valores) + '>' +
-    '<summary><span class="ico">' + ico + '</span><span>' + esc(c.rotulo) + (c.obrigatorio ? ' <span class="obrig">*</span>' : '') + '</span>' +
+    '<summary><span class="ico">' + ico + '</span><span>' + esc(c.rotulo) + (c.obrigatorio ? ' <span class="obrig">*</span>' : '') + origemHtml(c) + '</span>' +
     (nsa ? ' <span class="tag RASCUNHO">Não se aplica</span>' : '') + '</summary><div class="secao-corpo">' +
     (c.ajuda ? '<div class="ajuda">' + esc(c.ajuda) + '</div>' : '') +
     (permiteNsa(c) ? '<label class="check" style="font-weight:normal"><input type="checkbox" name="' + esc(c.chave) + '_nsa" data-change="nsa"' +
       (nsa ? ' checked' : '') + dis + '> Não se aplica <span class="ajuda">(art. 18, §2º — justifique abaixo)</span></label>' : '') +
     '<textarea class="grande" name="' + esc(c.chave) + '" placeholder="' + (nsa ? 'Justificativa do “Não se aplica”' : 'Texto da seção') + '"' + dis + '>' +
-    esc(v) + '</textarea>' + sugestaoHtml(c, ed) +
+    esc(v) + '</textarea>' + origemTexto(c) + sugestaoHtml(c, ed) +
     w.campos.filter(function (x) { return x.secao === c.chave; }).map(function (x) {
       return '<div class="campo-da-secao"' + atribCondicao(x, w.valores) + '>' + campoHtml(x, w.valores[x.chave], ed, true) + '</div>';
     }).join('') + '</div></details>';
@@ -96,12 +111,13 @@ function linhaTabelaHtml(cols, l, ed) {
 function tabelaCampoHtml(c, v, ed) {
   var cols = colunasTabela(c);
   var linhas = linhasTabela(c, v);
-  if (ed && !linhas.length) linhas = [{}];
+  var padroes = c.padroes || {};
+  if (ed && !linhas.length) linhas = [padroes];
   var cab = '<tr>' + cols.map(function (k) { return '<th>' + esc(k.rotulo) + '</th>'; }).join('') + (ed ? '<th></th>' : '') + '</tr>';
   if (!ed && !linhas.length) return '<div class="vazio">Nenhuma linha.</div>';
   return '<div class="campo-tabela" data-tabela="' + esc(c.chave) + '"><table>' + cab +
     linhas.map(function (l) { return linhaTabelaHtml(cols, l, ed); }).join('') + '</table>' +
-    (ed ? '<template>' + linhaTabelaHtml(cols, {}, true) + '</template>' +
+    (ed ? '<template>' + linhaTabelaHtml(cols, padroes, true) + '</template>' +
       '<button class="btn sec peq" data-acao="adicionarLinhaTab" style="margin-top:6px">+ Adicionar linha</button>' : '') + '</div>';
 }
 
@@ -110,7 +126,7 @@ function campoHtml(c, valor, ed, dentroDaSecao) {
   var cond = dentroDaSecao ? '' : atribCondicao(c, S.tar ? S.tar.valores : {});
   var dis = ed ? '' : ' disabled';
   var v = valor === undefined || valor === null ? '' : valor;
-  var rot = '<label>' + esc(c.rotulo) + (c.obrigatorio ? ' <span class="obrig">*</span>' : '') + '</label>';
+  var rot = '<label>' + esc(c.rotulo) + (c.obrigatorio ? ' <span class="obrig">*</span>' : '') + origemHtml(c) + '</label>';
   var inp;
   switch (c.tipo) {
     case 'textoLongo': inp = '<textarea name="' + esc(c.chave) + '"' + dis + '>' + esc(v) + '</textarea>'; break;
@@ -138,7 +154,7 @@ function campoHtml(c, valor, ed, dentroDaSecao) {
       break;
     default: inp = '<input name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>';
   }
-  return '<div' + cond + '>' + rot + inp + (c.ajuda ? '<div class="ajuda">' + esc(c.ajuda) + '</div>' : '') + sugestaoHtml(c, ed) + '</div>';
+  return '<div' + cond + '>' + rot + inp + origemTexto(c) + (c.ajuda ? '<div class="ajuda">' + esc(c.ajuda) + '</div>' : '') + sugestaoHtml(c, ed) + '</div>';
 }
 
 /** Renderiza os campos; consecutivos com o mesmo "linha" (cfg_Campos) ficam lado a lado. */
@@ -304,6 +320,13 @@ function bCotacoes(w, ed) {
   // Novo item: unidade e quantidade vêm do DFD (o valor unitário é informado pelo consultor)
   var unidadeDfd = String(w.valores.unidadeMedidaDFD || '').split(' (')[0].trim();
   var qtdDfd = w.valores.quantidadeDFD || 1;
+  // Itens: os já cotados e os códigos do Catálogo SEPLAG (etapa "Código do item"); um só código e nada cotado = já vem no campo
+  var codigos = linhasTabela({ opcoes: 'codigo|Código;referencia|Referência' }, w.valores.itensCatalogo).map(function (l) {
+    return String(l.codigo || '').trim();
+  }).filter(String);
+  var opcoesItem = Object.keys(w.itensCotados || {}).map(function (k) { return w.itensCotados[k].item; });
+  codigos.forEach(function (cod) { if (opcoesItem.indexOf(cod) < 0) opcoesItem.push(cod); });
+  var itemPadrao = codigos.length === 1 && !cot.length ? codigos[0] : '';
   var h = '<div class="bloco" id="bloco-cot">' + cabBloco('dinheiro', 'Cotações');
   h += cot.length ? '<table><tr><th>Item</th><th>Fornecedor</th><th>Fonte</th><th>Data</th><th class="num">Qtd</th><th class="num">Valor unit.</th><th>Considerada</th><th></th></tr>' +
     cot.map(function (c) {
@@ -317,9 +340,9 @@ function bCotacoes(w, ed) {
     h += '<details style="margin-top:10px"' + (cot.length ? '' : ' open') + '><summary><b>+ Registrar cotação</b></summary><div id="form-cot">' +
       '<p class="ajuda">Unidade e quantidade vêm do DFD. Todas as cotações de um mesmo item usam a mesma unidade e quantidade: ao escolher um item já cotado, esses campos são preenchidos.</p>' +
       '<div class="linha"><div><label>Item <span class="obrig">*</span></label><input name="item" list="lista-itens" data-change="itemCotacao" ' +
-      'placeholder="Escolha um item já cotado ou digite um novo"></div>' +
+      'placeholder="Escolha um item já cotado, um código do catálogo ou digite um novo" value="' + esc(itemPadrao) + '"></div>' +
       '<div><label>Descrição</label><input name="descricao"></div></div>' +
-      '<datalist id="lista-itens">' + Object.keys(w.itensCotados || {}).map(function (k) { return '<option value="' + esc(w.itensCotados[k].item) + '">'; }).join('') + '</datalist>' +
+      '<datalist id="lista-itens">' + opcoesItem.map(function (i) { return '<option value="' + esc(i) + '">'; }).join('') + '</datalist>' +
       '<div class="linha"><div><label>Unidade</label><input name="unidade" placeholder="UST, mês, un" value="' + esc(unidadeDfd) + '"></div>' +
       '<div><label>Quantidade</label><input type="number" name="quantidade" value="' + esc(qtdDfd) + '"></div>' +
       '<div><label>Valor unitário (R$) <span class="obrig">*</span></label><input type="number" step="0.01" name="valorUnitario"></div></div>' +
@@ -349,7 +372,9 @@ function bMapa(w, ed) {
   if (!m.itens.length) return h + '<div class="vazio">Nenhuma cotação registrada na etapa de pesquisa de preços.</div></div>';
   h += '<p class="ajuda">Preços com variação maior que ' + Math.round(m.limiteDesvio * 100) + '% em relação à mediana aparecem em vermelho (⚠). ' +
     'Para descartar um preço, desmarque "Considerada" e informe o motivo — ele sai do cálculo e o motivo vai para a planilha.</p>' +
-    (w.contratacaoDireta ? '<div class="info-linha">' + ic('info', 15) + '<span>Contratação direta (ETICE): o total do mapa é registrado como referência e <b>não substitui</b> o valor estimado do processo (proposta da ETICE).</span></div>' : '');
+    (w.valorEtp !== null && w.valorEtp !== undefined && Math.abs(w.valorEtp - m.total) >= 0.01
+      ? '<div class="info-linha aviso-valor">' + ic('info', 15) + '<span>O valor estimado do ETP (<b>' + brl(w.valorEtp) + '</b>) é diferente do total do mapa (<b>' +
+        brl(m.total) + '</b>). O valor do processo passa a ser o do mapa ao gerá-lo; se preciso, revise o item 6 do ETP.</span></div>' : '');
   m.itens.forEach(function (i) {
     h += '<h3 style="margin-top:12px">' + esc(i.item) + (i.descricao ? ' — <span class="ajuda">' + esc(i.descricao) + '</span>' : '') + '</h3>' +
       '<p class="ajuda" style="margin:-6px 0 8px">' + esc(i.quantidade) + ' ' + esc(i.unidade || '') + '</p>' +

@@ -13,8 +13,8 @@
  *    à mediana são sinalizados como destoantes; descartar um preço exige
  *    justificativa (fica registrada na planilha e no histórico);
  *  - o mapa é gerado como PLANILHA (Google Sheets) com as abas "Mapa" e "Cotações";
- *  - na contratação direta (ETICE) o total do mapa NÃO substitui o valor
- *    estimado do processo (que é o da proposta da ETICE).
+ *  - o total do mapa é o valor estimado do processo (também na contratação
+ *    direta com a ETICE: valor = média das cotações).
  */
 var PesquisaPrecoService = {
   FONTES: ['Contrato equivalente', 'Painel de Preços / Compras.gov', 'Cotação eletrônica', 'Marketplace',
@@ -189,12 +189,9 @@ var PesquisaPrecoService = {
     var etapa = tarefa ? tarefa.etapaCodigo : '';
     Variaveis.definir(proc.id, 'metodoEstimativa', mapa.metodo, etapa);
     Variaveis.definir(proc.id, 'valorMapa', total, etapa);
-    // Contratação direta: o valor da contratação é o da proposta da ETICE, não o do mapa
-    var direta = Variaveis.mapa(proc.id).contratadaEtice === 'SIM';
-    if (!direta) repo('Processos').atualizar(proc.id, { valorEstimado: total, atualizadoEm: Utils.agora() });
-    var brl = function (v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
-    Historico.registrar(proc.id, tarefaId, 'MAPA_GERADO', nome + ' — total ' + brl(total) +
-      (direta ? ' (contratação direta: valor estimado do processo mantido)' : ''));
+    // O valor estimado do processo é o do mapa (média das cotações), inclusive na contratação direta
+    repo('Processos').atualizar(proc.id, { valorEstimado: total, atualizadoEm: Utils.agora() });
+    Historico.registrar(proc.id, tarefaId, 'MAPA_GERADO', nome + ' — total ' + Campos.brl(total));
     return reg;
   },
 

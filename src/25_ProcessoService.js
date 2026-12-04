@@ -173,7 +173,12 @@ var ProcessoService = {
     var variaveis = Variaveis.mapa(id);
     // Etapas com dados adiantados (preenchidos antes de a etapa começar)
     var comDados = {};
-    repo('Variaveis').onde({ processoId: id }).forEach(function (v) { if (v.etapaCodigo) comDados[v.etapaCodigo] = true; });
+    // (valores preenchidos automaticamente e não alterados não contam)
+    repo('Variaveis').onde({ processoId: id }).forEach(function (v) {
+      if (!v.etapaCodigo || v.chave.indexOf(Campos.PREFIXO_ORIGEM) === 0) return;
+      if (variaveis[Campos.PREFIXO_ORIGEM + v.chave] !== undefined && variaveis[Campos.PREFIXO_ORIGEM + v.chave] === v.valor) return;
+      comDados[v.etapaCodigo] = true;
+    });
     // Etapas fora do fluxo atual (ex.: substituídas numa atualização) só aparecem se já foram usadas
     var inicial = ConfigService.fluxo(p.fluxoId).etapaInicial;
     var alcancaveis = Workflow._alcancaveis(p.fluxoId, inicial);
@@ -305,17 +310,22 @@ var ProcessoService = {
     var blocos = ConfigService.blocos(etapa);
     var futura = t.status === 'NAO_INICIADA';
     // Campos "[AUTO]" ainda vazios (ex.: DFD de processo criado antes da atualização): preenche ao abrir
+    var automaticos = {};
     if (p.status === STATUS_PROCESSO.EM_ANDAMENTO && (futura || STATUS_TAREFA_ATIVOS.indexOf(t.status) >= 0)) {
-      Campos.preencherAutomaticos(p, etapa.codigo);
+      automaticos = Campos.preencherAutomaticos(p, etapa.codigo);
     }
     var vars = Variaveis.mapa(p.id);
+    var campos = ConfigService.campos(p.fluxoId, etapa.codigo).map(function (c) {
+      return c.tipo === 'tabela' ? Object.assign({}, c, { padroes: Campos.padroesTabela(c, p, vars) }) : c;
+    });
     var r = {
       antecipada: futura && p.status === STATUS_PROCESSO.EM_ANDAMENTO,
       tarefa: t,
       etapa: etapa,
       blocos: blocos,
       processo: { id: p.id, numero: p.numero, titulo: p.titulo, status: p.status },
-      campos: ConfigService.campos(p.fluxoId, etapa.codigo),
+      campos: campos,
+      automaticos: automaticos,
       checklist: ConfigService.checklist(p.fluxoId, etapa.codigo).map(function (i) {
         return { id: i.id, descricao: i.descricao, obrigatorio: i.obrigatorio, marcado: vars['checklist.' + i.id] === 'true' };
       }),
@@ -350,7 +360,7 @@ var ProcessoService = {
     }
     if (blocos.indexOf('M') >= 0) {
       r.mapa = PesquisaPrecoService.calcularMapa(p.id, vars.metodoEstimativa);
-      r.contratacaoDireta = vars.contratadaEtice === 'SIM';
+      r.valorEtp = Utils.vazio(vars.valorEstimadoEtp) ? null : Number(vars.valorEstimadoEtp);
     }
     if (blocos.indexOf('I') >= 0) r.instrucao = Instrucao.verificar(p);
     return r;
@@ -407,13 +417,16 @@ var ProcessoService = {
       }
       aceitos[k] = v;
     });
+    // Valor igual ao dado de origem: o campo automático volta a acompanhar a origem
+    Object.assign(aceitos, Campos.marcarOrigem(p, ConfigService.campos(p.fluxoId, etapa.codigo), aceitos));
     Variaveis.definirVarias(p.id, aceitos, etapa.codigo);
     if (aceitos.numeroSuite !== undefined) repo('Processos').atualizar(p.id, { numeroSuite: aceitos.numeroSuite });
     // Valor estimado da solução (ETP) passa a ser o valor estimado do processo
     if (aceitos.valorEstimadoEtp !== undefined && aceitos.valorEstimadoEtp !== '') {
       repo('Processos').atualizar(p.id, { valorEstimado: aceitos.valorEstimadoEtp, atualizadoEm: Utils.agora() });
     }
-    Historico.registrar(p.id, tarefaId, tarefaId ? 'DADOS_SALVOS' : 'DADOS_ADIANTADOS', etapa.nome + ': ' + Object.keys(aceitos).join(', '));
+    Historico.registrar(p.id, tarefaId, tarefaId ? 'DADOS_SALVOS' : 'DADOS_ADIANTADOS', etapa.nome + ': ' +
+      Object.keys(aceitos).filter(function (k) { return k.indexOf(Campos.PREFIXO_ORIGEM) !== 0; }).join(', '));
     return true;
   },
 

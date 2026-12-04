@@ -219,7 +219,7 @@ teste('Pendências impedem concluir; campos e checklist liberam', () => {
   const dfd = tarefaAberta(env, p.id, 'DFD');
   env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'CESOP', descricaoNecessidade: 'x', grauPrioridade: 'Alta' });
   const pend = env.ok('abrirTarefa', dfd.id).pendencias.join(' | ');
-  assert.match(pend, /Documento assinado pelo Secretário da unidade demandante/);
+  assert.ok(!/Documento assinado pelo Secretário/.test(pend), 'assinatura do DFD é cobrada na instrução, não trava a etapa');
   assert.match(pend, /Preencha o campo "Quantidade"/);
   assert.match(pend, /Preencha o campo "Unidade de medição"/);
   const w2 = env.ok('abrirTarefa', dfd.id);
@@ -274,7 +274,7 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.ok(det.tarefas.some((t) => t.etapaCodigo === 'JUNCAO_1' && t.status === 'AGUARDANDO'));
   assert.ok(!det.tarefas.some((t) => t.etapaCodigo === 'JUSTIFICATIVA'));
 
-  concluirSimples(env, p.id, 'COD_ITEM', { codigoItem: '12345', catalogoItem: 'SEPLAG' });
+  concluirSimples(env, p.id, 'COD_ITEM', { itensCatalogo: [{ codigo: '12345', referencia: 'Serviço técnico especializado (UST)' }] });
   assert.deepStrictEqual(ativas(env, p.id), ['PESQUISA_PRECO']);
 
   // Pesquisa de preços
@@ -317,14 +317,32 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.strictEqual(det.processo.fase, 'ESPECIFICACAO');
 
   concluirSimples(env, p.id, 'TR', camposTr(), { gerar: true });
-  concluirSimples(env, p.id, 'DOTACAO', { programa: '412', valorDotacao: '110.000,00' });
-  assert.strictEqual(env.ok('detalharProcesso', p.id).variaveis.valorDotacao, '110000');
+  // BID vem antes da dotação; acima de US$ 750 mil é pergunta obrigatória quando é BID
   const bid = tarefaAberta(env, p.id, 'BID');
   env.ok('salvarCampos', bid.id, { bid: 'SIM' });
+  assert.match(env.falha('concluirTarefa', bid.id, ''), /US\$ 750 mil/);
+  env.ok('salvarCampos', bid.id, { acimaLimiteBid: 'NAO' });
   env.ok('concluirTarefa', bid.id, '');
   concluirSimples(env, p.id, 'BID_TRAMITE');
-  concluirSimples(env, p.id, 'PRE_RESERVA', { dotacoes: [{ codigo: '10.1.412.0001', fonte: 'BID' }, { codigo: '', fonte: '' }] });
+  // Dotação: só código e fonte; a nova linha já vem com a fonte BID
+  const wDot = env.ok('abrirTarefa', tarefaAberta(env, p.id, 'DOTACAO').id);
+  assert.deepStrictEqual(wDot.campos.map((c) => c.chave), ['dotacoes']);
+  assert.strictEqual(wDot.campos[0].padroes.fonte, 'BID');
+  concluirSimples(env, p.id, 'DOTACAO', { dotacoes: [{ codigo: '10.1.412.0001', fonte: 'BID' }, { codigo: '', fonte: '' }] });
   assert.deepStrictEqual(JSON.parse(env.ok('detalharProcesso', p.id).variaveis.dotacoes), [{ codigo: '10.1.412.0001', fonte: 'BID' }], 'linhas vazias descartadas');
+  // Pré-reserva: dados do processo já preenchidos; a dotação vem da etapa anterior
+  const pr = tarefaAberta(env, p.id, 'PRE_RESERVA');
+  const wPr = env.ok('abrirTarefa', pr.id);
+  assert.strictEqual(wPr.valores.nupPreReserva, '123/2026');
+  assert.strictEqual(wPr.valores.modalidadeLicitacao, 'Pregão eletrônico');
+  assert.strictEqual(Number(wPr.valores.valorPreReserva), 110000);
+  assert.strictEqual(wPr.valores.objetoPreReserva, 'Serviços de TI');
+  assert.strictEqual(wPr.valores.regiaoPreReserva, 'GRANDE FORTALEZA');
+  assert.match(wPr.automaticos.modalidadeLicitacao, /Elaborar ETP/);
+  assert.deepStrictEqual(wPr.pendencias.filter((x) => /Preencha/.test(x)),
+    ['Preencha o campo "Tipo de pré-reserva"', 'Preencha o campo "Ordenador de despesa"', 'Preencha o campo "Ação orçamentária"']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago'], 'só a COTIC assina');
+  concluirSimples(env, p.id, 'PRE_RESERVA', { tipoPreReserva: 'Global', ordenadorDespesa: 'Secretário Executivo', acaoOrcamentaria: '10234' });
 
   // Instrução: documentos assinados (FINAL); não objeção BID exigida; ETICE e Justificativa não
   const ins = tarefaAberta(env, p.id, 'INSTRUCAO');
@@ -333,7 +351,8 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.deepStrictEqual(faltando, []);
   assert.ok(!w.instrucao.find((i) => i.codigo === 'JUSTIFICATIVA').exigido, 'Justificativa não exigida (NÃO contínua)');
   assert.ok(!w.instrucao.find((i) => i.codigo === 'ETICE_CND').exigido, 'docs ETICE não exigidos');
-  assert.ok(!w.instrucao.find((i) => i.codigo === 'JUSTIFICATIVA_DIRETA').exigido, 'contratação direta não exigida');
+  assert.ok(!w.instrucao.find((i) => i.codigo === 'JUSTIFICATIVA_DIRETA').exigido, 'contratação direta não exigida (BID abaixo de US$ 750 mil)');
+  assert.ok(!w.instrucao.find((i) => i.codigo === 'PORTARIA_94').exigido, 'Portaria 94/2024 só para serviço continuado');
   assert.ok(w.instrucao.find((i) => i.codigo === 'BID_NAO_OBJECAO').exigido);
   // Mapa gerado (RASCUNHO) não pode virar FINAL sem as assinaturas
   const mapaRascunho = env.ok('gerarMapa', p.id, 'MEDIA', '');
@@ -427,7 +446,8 @@ teste('Natureza contínua = SIM: justificativa na mesma etapa e documento gerado
   env.ctx.setup();
   const p = ateParalelo(env, 'Contínuo');
   const nat = tarefaAberta(env, p.id, 'NATUREZA');
-  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM' });
+  assert.match(env.ok('abrirTarefa', nat.id).valores.fundamentacaoContinuidade, /^Trata-se da contratação de Serviços de TI/, 'modelo já preenchido');
+  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM', fundamentacaoContinuidade: '' });
   assert.match(env.falha('concluirTarefa', nat.id, ''), /Preencha a seção "JUSTIFICATIVA DA NATUREZA CONTINUADA"/);
   env.ok('salvarCampos', nat.id, { fundamentacaoContinuidade: 'Serviço contínuo (art. 6º, XV).' });
   env.ok('concluirTarefa', nat.id, '');
@@ -436,7 +456,7 @@ teste('Natureza contínua = SIM: justificativa na mesma etapa e documento gerado
   assert.ok(docJ && docJ.origem === 'GERADO', 'justificativa gerada ao concluir');
   assert.ok(env.estado.docs[docJ.fileId].texto.includes('Serviço contínuo (art. 6º, XV).'));
   assert.ok(!env.ok('detalharProcesso', p.id).linhaDoTempo.some((e) => e.codigo === 'JUSTIFICATIVA'), 'etapa antiga fora da linha do tempo');
-  concluirSimples(env, p.id, 'COD_ITEM', { codigoItem: '1', catalogoItem: 'SEPLAG' });
+  concluirSimples(env, p.id, 'COD_ITEM', { itensCatalogo: [{ codigo: '1' }] });
   env.ok('salvarCotacao', p.id, { item: 'X', valorUnitario: 10 });
   // Só 1 cotação: exige a justificativa para menos de 3 cotações
   const ppT = tarefaAberta(env, p.id, 'PESQUISA_PRECO');
@@ -520,21 +540,40 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
     ['etpEstimativaValor', 'etpPrevisaoPca', 'etpPrevisaoPca', 'etpSolucao']);
   assert.ok(!w.campos.some((c) => c.chave === 'quantidadesEstimadas'), 'campo antigo removido pela migração');
 
-  // Sugestões vindas do DFD
-  assert.strictEqual(w.sugestoes.etpNecessidade.valor, 'Necessidade vinda do DFD');
-  assert.strictEqual(w.sugestoes.etpQuantidades.valor, '1.000 UST', 'milhar e sigla da unidade');
-  assert.ok(!w.sugestoes.valorEstimadoEtp, 'sem propostas ainda, sem sugestão de valor');
+  // Dados do DFD já preenchidos (editáveis), com a origem
+  assert.strictEqual(w.valores.etpNecessidade, 'Necessidade vinda do DFD');
+  assert.strictEqual(w.valores.etpQuantidades, '1.000 UST', 'milhar e sigla da unidade');
+  assert.strictEqual(w.automaticos.etpNecessidade, 'Preenchido a partir de: Elaborar DFD');
+  assert.ok(!w.valores.valorEstimadoEtp && !w.automaticos.valorEstimadoEtp, 'sem cotações ainda, sem valor');
+  assert.deepStrictEqual(w.sugestoes, {});
 
-  // Valor da solução: licitação = média das propostas; ETICE = proposta da ETICE
-  env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'Empresa A', valorUnitario: 100 });
-  env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'Empresa B', valorUnitario: 200 });
+  // Pesquisa adiantada: valor estimado = média das cotações (também na contratação direta com a ETICE)
+  env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'Empresa A', valorUnitario: 100, fonte: 'Marketplace' });
+  env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'Empresa B', valorUnitario: 200, fonte: 'Painel de Preços / Compras.gov' });
   env.ok('salvarCampos', t.id, { contratadaEtice: 'NAO' });
   w = env.ok('abrirTarefa', t.id);
-  assert.strictEqual(w.sugestoes.valorEstimadoEtp.valor, 1500);
-  assert.match(w.sugestoes.valorEstimadoEtp.origem, /Média das 2/);
+  assert.strictEqual(Number(w.valores.valorEstimadoEtp), 1500);
+  assert.match(w.automaticos.valorEstimadoEtp, /Média da pesquisa de preços \(2 cotação/);
+  assert.match(w.valores.etpEstimativaValor, /média aritmética/);
+  assert.ok(w.valores.etpEstimativaValor.replace(/\u00a0/g, ' ').includes('UST: 2 cotação(ões); valor unitário médio de R$ 150,00 × 10 = R$ 1.500,00'), w.valores.etpEstimativaValor);
+  assert.strictEqual(env.ok('detalharProcesso', p.id).processo.valorEstimado, 1500, 'valor do ETP no processo');
   env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'ETICE', valorUnitario: 120 });
   env.ok('salvarCampos', t.id, { contratadaEtice: 'SIM' });
-  assert.strictEqual(env.ok('abrirTarefa', t.id).sugestoes.valorEstimadoEtp.valor, 1200);
+  assert.strictEqual(Number(env.ok('abrirTarefa', t.id).valores.valorEstimadoEtp), 1400, 'ETICE: também a média (100, 200, 120)');
+  // Valor alterado pelo usuário é mantido; se a origem mudar depois, aparece a sugestão para atualizar
+  env.ok('salvarCampos', t.id, { valorEstimadoEtp: '2.000,00' });
+  w = env.ok('abrirTarefa', t.id);
+  assert.strictEqual(Number(w.valores.valorEstimadoEtp), 2000);
+  assert.ok(!w.sugestoes.valorEstimadoEtp && !w.automaticos.valorEstimadoEtp);
+  const d = env.ok('salvarCotacao', p.id, { item: 'UST', quantidade: 10, fornecedor: 'Empresa D', valorUnitario: 160 });
+  w = env.ok('abrirTarefa', t.id);
+  assert.strictEqual(Number(w.valores.valorEstimadoEtp), 2000);
+  assert.strictEqual(w.sugestoes.valorEstimadoEtp.valor, 1450);
+  assert.ok(w.sugestoes.valorEstimadoEtp.mudou && /dado de origem mudou/.test(w.sugestoes.valorEstimadoEtp.origem));
+  // Usou a sugestão: volta a acompanhar a pesquisa de preços
+  env.ok('salvarCampos', t.id, { valorEstimadoEtp: 1450 });
+  env.ok('removerCotacao', d.id);
+  assert.strictEqual(Number(env.ok('abrirTarefa', t.id).valores.valorEstimadoEtp), 1400);
 
   // Sem "Não se aplica": a marcação é ignorada e o texto continua obrigatório
   env.ok('salvarCampos', t.id, { etpImpactosAmbientais_nsa: true });
@@ -542,7 +581,8 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   assert.strictEqual(det.variaveis.etpImpactosAmbientais_nsa, undefined);
   const pend = env.ok('abrirTarefa', t.id).pendencias.join(' | ');
   assert.match(pend, /Preencha a seção "12\) DESCRIÇÃO DE POSSÍVEIS IMPACTOS/);
-  assert.match(pend, /Preencha a seção "1\) DESCRIÇÃO DA NECESSIDADE/);
+  assert.match(pend, /Preencha a seção "2\) DESCRIÇÃO DOS REQUISITOS/);
+  assert.ok(!/1\) DESCRIÇÃO DA NECESSIDADE/.test(pend), 'necessidade veio do DFD');
 
   // Preenche tudo e gera o documento
   env.ok('salvarCampos', t.id, camposEtp({ contratadaEtice: 'NAO', valorEstimadoEtp: '1.500,00' }));
@@ -614,7 +654,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '10');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '11');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -637,11 +677,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 10);
+  assert.strictEqual(ctx.configuracao.versao, 11);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10' });
@@ -725,7 +765,7 @@ teste('Mapa comparativo: planilha, itens padronizados, descarte com motivo e con
   env.ok('enviarParaAssinatura', doc.id);
   assert.ok(env.ok('detalharProcesso', p.id).documentos.find((d) => d.id === doc.id).pdfUrl);
 
-  // Contratação direta: o mapa não substitui o valor estimado do processo
+  // Contratação direta (ETICE): o valor do processo também é o do mapa (média)
   env.novaExecucao();
   env.ctx.Variaveis.definir(p.id, 'contratadaEtice', 'SIM', 'ETP');
   env.ctx.repo('Processos').atualizar(p.id, { valorEstimado: 9999 });
@@ -733,8 +773,8 @@ teste('Mapa comparativo: planilha, itens padronizados, descarte com motivo e con
   env.ok('considerarCotacao', c.id, true, '');
   env.ok('gerarMapa', p.id, 'MEDIA', '');
   const det = env.ok('detalharProcesso', p.id);
-  assert.strictEqual(det.processo.valorEstimado, 9999);
   assert.strictEqual(Number(det.variaveis.valorMapa), (100 + 110 + 300) / 3 * 100 + 600);
+  assert.strictEqual(det.processo.valorEstimado, Number(det.variaveis.valorMapa));
   void a; void b;
 });
 
@@ -770,7 +810,7 @@ teste('Ajustes do PO: etapa 1 automática, acesso ao Drive, sugestões e textos 
   const sug = JSON.parse(JSON.stringify(S.Campos.sugestoes(S.repo('Processos').obter(p.id), campos, {})));
   assert.deepStrictEqual(sug, {}, 'sem dados: nenhuma sugestão inválida');
   const etp = S.ConfigService.campos('CONTRATACAO', 'ETP').find((c) => c.chave === 'valorEstimadoEtp');
-  assert.strictEqual(etp.valorPadrao, '[VALOR_SOLUCAO]', 'gravado sem "=" (lido de volta da planilha)');
+  assert.strictEqual(etp.valorPadrao, '[AUTO][VALOR_SOLUCAO]', 'gravado sem "=" (lido de volta da planilha)');
 
   // Gravação de texto começando com "=" não vira fórmula
   env.ok('salvarCotacao', p.id, { item: '=SOMA(A1)', fornecedor: '=x', valorUnitario: 1 });
@@ -787,16 +827,16 @@ teste('Ajustes do PO 12–14: assinar no SUITE em um passo, mapa automático, ju
   const tj = tarefaAberta(env, p.id, 'NATUREZA');
   env.ok('salvarCampos', tj.id, { naturezaContinua: 'SIM' });
   const wj = env.ok('abrirTarefa', tj.id);
-  assert.match(wj.sugestoes.fundamentacaoContinuidade.valor, /^Trata-se da contratação de Serviços de TI.*art\. 6º, inciso XV/s);
-  assert.strictEqual(wj.sugestoes.fundamentacaoContinuidade.origem, 'Modelo sugerido');
-  env.ok('salvarCampos', tj.id, { fundamentacaoContinuidade: wj.sugestoes.fundamentacaoContinuidade.valor + ' Jurisprudência X.' });
+  assert.match(wj.valores.fundamentacaoContinuidade, /^Trata-se da contratação de Serviços de TI.*art\. 6º, inciso XV/s);
+  assert.strictEqual(wj.automaticos.fundamentacaoContinuidade, 'Modelo com dados de: Novo processo');
+  env.ok('salvarCampos', tj.id, { fundamentacaoContinuidade: wj.valores.fundamentacaoContinuidade + ' Jurisprudência X.' });
   const docJ = env.ok('assinarNoSuite', p.id, 'JUSTIFICATIVA', tj.id, '2026-11-25', []);
   assert.strictEqual(docJ.status, 'FINAL', 'gerado e assinado em um passo');
   assert.ok(env.estado.docs[docJ.fileId].texto.includes('Jurisprudência X.'));
   env.ok('concluirTarefa', tj.id, '');
 
   // Documento desatualizado: dados mudam depois de gerar => gerado novamente ao assinar
-  concluirSimples(env, p.id, 'COD_ITEM', { codigoItem: '123 – Serviço' });
+  concluirSimples(env, p.id, 'COD_ITEM', { itensCatalogo: [{ codigo: '123', referencia: 'Serviço' }] });
   env.ok('salvarCotacao', p.id, { item: 'UST', unidade: 'UST', quantidade: 10, fornecedor: 'A', valorUnitario: 100 });
   env.ok('salvarCotacao', p.id, { item: 'UST', unidade: 'UST', quantidade: 10, fornecedor: 'B', valorUnitario: 120 });
   env.ok('salvarCotacao', p.id, { item: 'UST', unidade: 'UST', quantidade: 10, fornecedor: 'C', valorUnitario: 110 });
@@ -874,7 +914,9 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.novaExecucao();
   const S = env.ctx;
   const camposPre = S.ConfigService.campos('CONTRATACAO', 'PRE_RESERVA');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(camposPre.map((c) => c.chave))), ['dotacoes']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(camposPre.map((c) => c.chave))), ['nupPreReserva', 'tipoPreReserva',
+    'modalidadeLicitacao', 'valorPreReserva', 'objetoPreReserva', 'ordenadorDespesa', 'regiaoPreReserva', 'acaoOrcamentaria', 'dotacoes']);
+  camposPre.splice(0, camposPre.length - 1);
   assert.match(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"","fonte":""}]' }).join(), /ao menos uma linha/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"1","fonte":"Tesouro"}]' }))), []);
   assert.strictEqual(S.ConfigService.tipoDocumento('ETICE_CNH').nome, 'Documento com foto do assinante do contrato');
@@ -918,6 +960,77 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   // Diagnóstico da geração de documentos (Administração)
   const passos = env.ok('testarGeracaoDocumento');
   assert.ok(passos.length >= 4 && passos.every((x) => x.ok), JSON.stringify(passos));
+});
+
+teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de US$ 750 mil, Portaria 94 e código antigo', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const p = ateParalelo(env, 'M11');
+  const nat = tarefaAberta(env, p.id, 'NATUREZA');
+  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM' });
+  env.ok('concluirTarefa', nat.id, '');
+
+  // Modalidade (adiantada): parâmetros marcados conforme as fontes das cotações
+  [['A', 100, 'Painel de Preços / Compras.gov'], ['B', 110, 'Contrato equivalente'], ['C', 120, 'Fornecedor (cotação direta)'], ['D', 115, 'Outra']]
+    .forEach(([f, v, fonte]) => env.ok('salvarCotacao', p.id, { item: 'UST', unidade: 'UST', quantidade: 10, fornecedor: f, valorUnitario: v, fonte }));
+  const wm = env.ok('abrirEtapa', p.id, 'MODALIDADE');
+  assert.deepStrictEqual(wm.valores.modalidadePesquisa.split('; ').map((o) => o.split(' ')[0]), ['I', 'II', 'IV']);
+  assert.match(wm.automaticos.modalidadePesquisa, /Fontes das 4 cotação/);
+  // Só ver uma etapa futura (valores automáticos) não a marca como adiantada
+  assert.ok(!env.ok('detalharProcesso', p.id).linhaDoTempo.find((e) => e.codigo === 'MODALIDADE').adiantada);
+
+  // TR (adiantado): seções que repetem o ETP já preenchidas
+  const wt = env.ok('abrirEtapa', p.id, 'TR');
+  assert.strictEqual(wt.valores.trObjeto, 'Serviços de TI');
+  assert.strictEqual(wt.valores.trNecessidade, 'Necessidade');
+  assert.strictEqual(wt.valores.trSolucao, 'Solução');
+  assert.strictEqual(wt.valores.trEspecificacoes.replace(/ /g, ' '), '1.000 UST\n\nValor estimado da contratação: R$ 1.500,00.');
+  assert.strictEqual(wt.automaticos.trSolucao, 'Preenchido a partir de: Elaborar ETP');
+  assert.strictEqual(wt.automaticos.trEspecificacoes, 'Preenchido a partir de: Elaborar ETP');
+  // Alterado pelo usuário: mantido; o ETP muda depois => sugestão "o dado de origem mudou"
+  env.ok('salvarCamposEtapa', p.id, 'TR', { trSolucao: 'Solução detalhada no TR' });
+  env.novaExecucao();
+  env.ctx.Variaveis.definir(p.id, 'etpSolucao', 'Solução revisada', 'ETP');
+  env.ctx.Variaveis.definir(p.id, 'etpNecessidade', 'Necessidade revisada', 'ETP');
+  const wt2 = env.ok('abrirEtapa', p.id, 'TR');
+  assert.strictEqual(wt2.valores.trSolucao, 'Solução detalhada no TR');
+  assert.strictEqual(wt2.sugestoes.trSolucao.valor, 'Solução revisada');
+  assert.ok(wt2.sugestoes.trSolucao.mudou);
+  assert.strictEqual(wt2.valores.trNecessidade, 'Necessidade revisada', 'não alterado pelo usuário: acompanha o ETP');
+  assert.ok(!wt2.sugestoes.trNecessidade);
+  // Documento: valores automáticos não entram como marcadores "auto.*"
+  env.novaExecucao();
+  const dados = env.ctx.DocumentoService.dadosSubstituicao(env.ctx.repo('Processos').obter(p.id));
+  assert.ok(!Object.keys(dados).some((k) => /^auto\./.test(k)));
+
+  // Instrução: Portaria 94/2024 (contínuo) e justificativa da contratação direta para BID acima de US$ 750 mil
+  env.novaExecucao();
+  const S = env.ctx;
+  let proc = S.repo('Processos').obter(p.id);
+  const item = (cod) => S.Instrucao.verificar(proc).find((i) => i.codigo === cod);
+  assert.ok(item('PORTARIA_94').exigido, 'serviço continuado: Portaria 94/2024');
+  assert.ok(!item('JUSTIFICATIVA_DIRETA').exigido);
+  S.Variaveis.definir(p.id, 'bid', 'SIM', 'BID');
+  S.Variaveis.definir(p.id, 'acimaLimiteBid', 'SIM', 'BID');
+  env.novaExecucao();
+  proc = env.ctx.repo('Processos').obter(p.id);
+  assert.ok(env.ctx.Instrucao.verificar(proc).find((i) => i.codigo === 'JUSTIFICATIVA_DIRETA').exigido, 'BID acima de US$ 750 mil');
+  assert.match(env.ctx.ConfigService.tipoDocumento('JUSTIFICATIVA_DIRETA').nome, /GN-2349-15/);
+
+  // Fonte das novas linhas de dotação: Tesouro quando não é BID
+  env.novaExecucao();
+  const cDot = env.ctx.ConfigService.campos('CONTRATACAO', 'DOTACAO')[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ctx.Campos.padroesTabela(cDot, {}, { bid: 'NAO' }))), { fonte: 'Tesouro' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ctx.Campos.padroesTabela(cDot, {}, {}))), {}, 'sem a decisão do BID, sem padrão');
+
+  // Processo antigo: o código do item em texto vira a primeira linha da tabela
+  env.novaExecucao();
+  env.ctx.Variaveis.definir(p.id, 'codigoItem', '98765', 'COD_ITEM');
+  env.ctx.Db.gravar();
+  env.estado.props.CFG_VERSAO = '10';
+  env.novaExecucao();
+  env.ctx.Migracoes.executar();
+  assert.deepStrictEqual(JSON.parse(env.ok('detalharProcesso', p.id).variaveis.itensCatalogo), [{ codigo: '98765', referencia: '' }]);
 });
 
 // ------------------------------------------------------------------ execução

@@ -4,14 +4,23 @@
  *    Com opcoes = "NSA" o usuário pode marcar "Não se aplica"; nesse caso o
  *    texto passa a ser a justificativa (obrigatória). A marcação é gravada
  *    na variável "<chave>_nsa" = "true".
- *  - valorPadrao: sugestão exibida ao usuário (ele decide se usa):
- *      "{{variavel}}"   copia uma variável já preenchida (ex.: do DFD);
- *      "[VALOR_SOLUCAO]" valor da solução escolhida (proposta da ETICE ou
- *                       média das propostas recebidas);
- *      filtros: {{quantidadeDFD|milhar}} (1.000) e {{unidadeMedidaDFD|sigla}}
- *      (texto antes do parêntese, ex.: "UST").
- *      Com o prefixo "[AUTO]" (ex.: "[AUTO]{{objeto}}") o valor é gravado
- *      automaticamente quando a etapa começa (continua editável).
+ *  - valorPadrao: de onde vem o valor do campo:
+ *      "{{variavel}}"        copia um dado já informado (ex.: do DFD ou do cadastro);
+ *      filtros: {{quantidadeDFD|milhar}} (1.000), {{unidadeMedidaDFD|sigla}}
+ *      (texto antes do parêntese, ex.: "UST"), {{valorEstimadoEtp|moeda}}
+ *      (R$ 1.000,00) e {{bid|SIM=BID,NAO=Tesouro}} (troca de valores);
+ *      "[VALOR_SOLUCAO]"     média das cotações consideradas na pesquisa de preços;
+ *      "[MEMORIA_VALOR]"     memória de cálculo dessa média (item a item);
+ *      "[MODALIDADE_FONTES]" incisos do art. 23, §1º, conforme as fontes das cotações;
+ *      "[MODALIDADE_LICITACAO]" pregão eletrônico ou contratação direta (ETP).
+ *      Sem prefixo é só uma sugestão (botão "Usar"). Com o prefixo "[AUTO]"
+ *      (ex.: "[AUTO]{{objeto}}") o valor é gravado automaticamente quando a etapa
+ *      começa ou é aberta e continua editável: enquanto o usuário não alterar,
+ *      acompanha o dado de origem; se alterou e a origem mudou, aparece a
+ *      sugestão "o dado de origem mudou". O último valor automático fica na
+ *      variável "auto.<chave>".
+ *      Campo "tabela": valorPadrao em JSON com os valores iniciais das novas
+ *      linhas, ex.: {"fonte": "{{bid|SIM=BID,NAO=Tesouro}}"}.
  *  - condicao: o campo só aparece e só é exigido quando a condição for
  *    verdadeira (mesma sintaxe das transições, ex.: "naturezaContinua == SIM").
  *  - tipo "tabela": várias linhas (ex.: riscos, dotações). As colunas ficam em
@@ -98,73 +107,261 @@ var Campos = {
     return p;
   },
 
-  /** Sugestões de preenchimento: { chave: {valor, origem} } */
+  /** Prefixo das variáveis que guardam o último valor preenchido automaticamente ("auto.<chave>"). */
+  PREFIXO_ORIGEM: 'auto.',
+
+  /** Fontes da pesquisa de preços → parâmetro do art. 23, §1º, da Lei 14.133/2021 (inciso). */
+  INCISO_DA_FONTE: {
+    'Painel de Preços / Compras.gov': 'I',
+    'Contrato equivalente': 'II',
+    'Cotação eletrônica': 'II',
+    'Mídia especializada / sítio eletrônico': 'III',
+    'Marketplace': 'III',
+    'Fornecedor (cotação direta)': 'IV',
+    'Nota fiscal': 'V'
+  },
+
+  /** Modelo do valorPadrao: {texto, auto} (sem o prefixo [AUTO]) ou null. */
+  _modelo: function (c) {
+    if (Utils.vazio(c.valorPadrao)) return null;
+    var m = String(c.valorPadrao).trim();
+    var auto = m.indexOf(this.PREFIXO_AUTO) === 0;
+    if (auto) m = m.slice(this.PREFIXO_AUTO.length).trim();
+    if (!m || /^#/.test(m)) return null; // célula com erro de planilha (ex.: #NAME?)
+    return { texto: m, auto: auto };
+  },
+
+  /** Dados usados pelos marcadores, lidos uma vez por chamada. */
+  _contexto: function (proc) {
+    var cache = {};
+    return {
+      origens: function () { return cache.o || (cache.o = Variaveis.origens(proc.id)); },
+      cotacoes: function () {
+        return cache.c || (cache.c = PesquisaPrecoService.listar(proc.id).filter(function (c) { return c.considerado; }));
+      },
+      mapa: function () { return cache.m || (cache.m = PesquisaPrecoService.calcularMapa(proc.id, 'MEDIA')); }
+    };
+  },
+
+  /**
+   * Valor de origem de um campo (valorPadrao): {valor, origem} ou null.
+   * Marcadores: {{variavel}} (filtros milhar, sigla, moeda e SIM=x,NAO=y), [VALOR_SOLUCAO],
+   * [MEMORIA_VALOR], [MODALIDADE_FONTES], [MODALIDADE_LICITACAO]; com [AUTO], um texto fixo também vale.
+   */
+  resolver: function (campo, proc, vars, ctx) {
+    var m = this._modelo(campo);
+    if (!m) return null;
+    ctx = ctx || this._contexto(proc);
+    if (campo.tipo === 'tabela') return null;
+    var t = m.texto;
+    var s;
+    if (/^(\[VALOR_SOLUCAO\]|=VALOR_SOLUCAO)$/.test(t)) s = this.valorSolucao(proc, vars, ctx);
+    else if (t === '[MEMORIA_VALOR]') s = this.memoriaValor(proc, ctx);
+    else if (t === '[MODALIDADE_FONTES]') s = this.modalidadeFontes(campo, ctx);
+    else if (t === '[MODALIDADE_LICITACAO]') s = this.modalidadeLicitacao(proc, vars, ctx);
+    else if (t.indexOf('{{') >= 0) s = this.interpolar(t, proc, vars, ctx);
+    else s = m.auto ? { valor: t, origem: 'Valor padrão' } : null;
+    if (!s || Utils.vazio(s.valor)) return null;
+    if ((campo.tipo === 'moeda' || campo.tipo === 'numero' || campo.tipo === 'inteiro') && isNaN(Number(s.valor))) return null;
+    return s;
+  },
+
+  /**
+   * Valores iniciais das novas linhas de um campo "tabela" (valorPadrao em JSON,
+   * ex.: {"fonte": "{{bid|SIM=BID,NAO=Tesouro}}"}).
+   */
+  padroesTabela: function (campo, proc, vars) {
+    var m = this._modelo(campo);
+    if (!m || campo.tipo !== 'tabela') return {};
+    var obj;
+    try { obj = JSON.parse(m.texto); } catch (e) { return {}; }
+    var r = {};
+    var self = this;
+    Object.keys(obj || {}).forEach(function (k) {
+      var s = String(obj[k]).indexOf('{{') >= 0 ? self.interpolar(String(obj[k]), proc, vars) : { valor: obj[k] };
+      if (s && !Utils.vazio(s.valor)) r[k] = String(s.valor);
+    });
+    return r;
+  },
+
+  /**
+   * Sugestões exibidas com o botão "Usar": { chave: {valor, origem, mudou} }.
+   * Campos [AUTO] já vêm preenchidos; só geram sugestão quando o usuário alterou
+   * o valor e, depois disso, o dado de origem mudou.
+   */
   sugestoes: function (proc, campos, vars) {
     var r = {};
+    var self = this;
+    var ctx = this._contexto(proc);
     campos.forEach(function (c) {
-      if (Utils.vazio(c.valorPadrao)) return;
-      var modelo = String(c.valorPadrao).trim();
-      if (modelo.indexOf(Campos.PREFIXO_AUTO) === 0) modelo = modelo.slice(Campos.PREFIXO_AUTO.length).trim();
-      if (/^#/.test(modelo) || c.tipo === 'tabela') return; // célula com erro de planilha (ex.: #NAME?)
-      var s = /^(\[VALOR_SOLUCAO\]|=VALOR_SOLUCAO)$/.test(modelo)
-        ? Campos.valorSolucao(proc, vars)
-        : Campos.interpolar(modelo, proc, vars);
-      if (!s || Utils.vazio(s.valor)) return;
-      if ((c.tipo === 'moeda' || c.tipo === 'numero' || c.tipo === 'inteiro') && isNaN(Number(s.valor))) return;
+      var m = self._modelo(c);
+      if (!m || c.tipo === 'tabela') return;
+      var s = self.resolver(c, proc, vars, ctx);
+      if (!s) return;
+      if (m.auto) {
+        var atual = vars[c.chave];
+        var ultimo = vars[self.PREFIXO_ORIGEM + c.chave];
+        if (Utils.vazio(atual) || String(atual) === String(s.valor)) return;
+        if (ultimo === undefined || String(ultimo) === String(s.valor)) return;
+        s = { valor: s.valor, origem: 'o dado de origem mudou — ' + s.origem, mudou: true };
+      }
       r[c.chave] = s;
     });
     return r;
   },
 
   /**
-   * Campos com valorPadrao "[AUTO]…": grava o valor quando a etapa começa
-   * (ex.: DFD recebe o setor demandante e o objeto informados no novo processo).
+   * Campos "[AUTO]…": grava o valor de origem quando a etapa começa ou é aberta
+   * (ex.: DFD recebe o setor demandante; ETP recebe a necessidade do DFD e a média
+   * da pesquisa de preços). Continua editável: se o usuário alterar, o valor dele
+   * é mantido; se não alterou, acompanha o dado de origem.
+   * Devolve { chave: origem } dos campos que estão com o valor automático.
    */
   preencherAutomaticos: function (proc, etapaCodigo) {
     var vars = Variaveis.mapa(proc.id);
+    var ctx = this._contexto(proc);
     var alt = {};
+    var automaticos = {};
     var self = this;
     ConfigService.campos(proc.fluxoId, etapaCodigo).forEach(function (c) {
-      var m = String(c.valorPadrao || '').trim();
-      if (m.indexOf(self.PREFIXO_AUTO) !== 0 || !Utils.vazio(vars[c.chave])) return;
-      var s = self.interpolar(m.slice(self.PREFIXO_AUTO.length).trim(), proc, vars);
-      if (s && !Utils.vazio(s.valor)) alt[c.chave] = s.valor;
+      var m = self._modelo(c);
+      if (!m || !m.auto || c.tipo === 'tabela') return;
+      var atual = vars[c.chave];
+      var ultimo = vars[self.PREFIXO_ORIGEM + c.chave];
+      var vazio = Utils.vazio(atual);
+      if (!vazio && (ultimo === undefined || String(ultimo) !== String(atual))) return; // valor do usuário
+      var s = self.resolver(c, proc, vars, ctx);
+      if (!s) return;
+      automaticos[c.chave] = s.origem;
+      if (!vazio && String(atual) === String(s.valor)) return;
+      alt[c.chave] = s.valor;
+      alt[self.PREFIXO_ORIGEM + c.chave] = s.valor;
+      vars[c.chave] = String(s.valor);
     });
-    if (Object.keys(alt).length) Variaveis.definirVarias(proc.id, alt, etapaCodigo);
-  },
-
-  interpolar: function (modelo, proc, vars) {
-    var faltou = false;
-    var origens = [];
-    var valor = String(modelo).replace(/\{\{([\w.]+)(?:\|(\w+))?\}\}/g, function (_, k, filtro) {
-      var v = vars[k] !== undefined ? vars[k] : proc[k];
-      if (Utils.vazio(v)) { faltou = true; return ''; }
-      origens.push(k);
-      v = String(v);
-      if (filtro === 'milhar' && !isNaN(Number(v))) v = Number(v).toLocaleString('pt-BR');
-      if (filtro === 'sigla') v = v.split(' (')[0].trim();
-      return v;
-    });
-    if (faltou || !origens.length) return null; // sem dados de etapas anteriores, não há sugestão
-    var textoFixo = String(modelo).replace(/\{\{[^}]+\}\}/g, '').trim();
-    return { valor: valor, origem: textoFixo.length > 20 ? 'Modelo sugerido' : 'Preenchido anteriormente' };
+    if (Object.keys(alt).length) {
+      Variaveis.definirVarias(proc.id, alt, etapaCodigo);
+      if (alt.valorEstimadoEtp !== undefined) {
+        repo('Processos').atualizar(proc.id, { valorEstimado: Number(alt.valorEstimadoEtp), atualizadoEm: Utils.agora() });
+        proc.valorEstimado = Number(alt.valorEstimadoEtp);
+      }
+    }
+    return automaticos;
   },
 
   /**
-   * Valor estimado da solução escolhida:
-   *  - contratação direta com a ETICE: soma das cotações consideradas cujo fornecedor contém "ETICE";
-   *  - licitação: média das propostas (cotações consideradas) — total do mapa pelo método MÉDIA.
+   * Ao salvar: se o valor gravado é igual ao dado de origem, o campo volta a
+   * acompanhar a origem ("auto.<chave>" atualizado).
    */
-  valorSolucao: function (proc, vars) {
-    var cot = PesquisaPrecoService.listar(proc.id).filter(function (c) { return c.considerado; });
-    if (vars.contratadaEtice === 'SIM') {
-      var etice = cot.filter(function (c) { return /ETICE/i.test(c.fornecedor || ''); });
-      if (!etice.length) return null;
-      var total = etice.reduce(function (a, c) { return a + c.valorUnitario * (c.quantidade || 1); }, 0);
-      return { valor: Math.round(total * 100) / 100, origem: 'Proposta da ETICE registrada na pesquisa de preços' };
-    }
+  marcarOrigem: function (proc, campos, aceitos) {
+    var vars = Variaveis.mapa(proc.id);
+    var ctx = this._contexto(proc);
+    var self = this;
+    var r = {};
+    campos.forEach(function (c) {
+      var m = self._modelo(c);
+      if (!m || !m.auto || aceitos[c.chave] === undefined || c.tipo === 'tabela') return;
+      var s = self.resolver(c, proc, vars, ctx);
+      if (s && String(s.valor) === String(aceitos[c.chave])) r[self.PREFIXO_ORIGEM + c.chave] = s.valor;
+    });
+    return r;
+  },
+
+  /** "Preenchido a partir de: <etapas>" (dados do cadastro = "Novo processo"). */
+  _rotuloOrigem: function (chaves, proc, vars, ctx) {
+    var origens = ctx ? ctx.origens() : Variaveis.origens(proc.id);
+    var nomes = [];
+    chaves.forEach(function (k) {
+      var nome;
+      if (vars[k] === undefined || Utils.vazio(vars[k])) nome = 'Novo processo';
+      else {
+        var cod = origens[k];
+        try { nome = cod ? ConfigService.etapa(proc.fluxoId, cod).nome : 'Novo processo'; } catch (e) { nome = cod; }
+      }
+      if (nome && nomes.indexOf(nome) < 0) nomes.push(nome);
+    });
+    return nomes.join(', ');
+  },
+
+  interpolar: function (modelo, proc, vars, ctx) {
+    var faltou = false;
+    var chaves = [];
+    var valor = String(modelo).replace(/\{\{([\w.]+)(?:\|([^}]+))?\}\}/g, function (_, k, filtro) {
+      var v = vars[k] !== undefined && !Utils.vazio(vars[k]) ? vars[k] : proc[k];
+      if (Utils.vazio(v)) { faltou = true; return ''; }
+      chaves.push(k);
+      v = String(v);
+      filtro = String(filtro || '').trim();
+      if (filtro === 'milhar' && !isNaN(Number(v))) v = Number(v).toLocaleString('pt-BR');
+      else if (filtro === 'sigla') v = v.split(' (')[0].trim();
+      else if (filtro === 'moeda' && !isNaN(Number(v))) v = Campos.brl(v);
+      else if (filtro.indexOf('=') > 0) { // mapeamento: {{bid|SIM=BID,NAO=Tesouro}}
+        var mapa = {};
+        filtro.split(',').forEach(function (par) {
+          var x = par.split('=');
+          if (x.length === 2) mapa[x[0].trim().toUpperCase()] = x[1].trim();
+        });
+        if (mapa[v.trim().toUpperCase()] === undefined) { faltou = true; return ''; }
+        v = mapa[v.trim().toUpperCase()];
+      }
+      return v;
+    });
+    if (faltou || !chaves.length) return null; // sem dados de etapas anteriores, não há valor
+    var textoFixo = String(modelo).replace(/\{\{[^}]+\}\}/g, '').trim();
+    var de = this._rotuloOrigem(chaves, proc, vars, ctx);
+    return { valor: valor, origem: (textoFixo.length > 40 ? 'Modelo com dados de: ' : 'Preenchido a partir de: ') + de };
+  },
+
+  brl: function (v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  },
+
+  /** Valor estimado da contratação = média das cotações consideradas na pesquisa de preços (inclusive ETICE). */
+  valorSolucao: function (proc, vars, ctx) {
+    ctx = ctx || this._contexto(proc);
+    var cot = ctx.cotacoes();
     if (!cot.length) return null;
-    var mapa = PesquisaPrecoService.calcularMapa(proc.id, 'MEDIA');
-    return { valor: Math.round(mapa.total * 100) / 100, origem: 'Média das ' + cot.length + ' proposta(s) registrada(s) na pesquisa de preços' };
+    return { valor: Math.round(ctx.mapa().total * 100) / 100,
+      origem: 'Média da pesquisa de preços (' + cot.length + ' cotação(ões) considerada(s))' };
+  },
+
+  /** Memória de cálculo do valor estimado (item 6 do ETP). */
+  memoriaValor: function (proc, ctx) {
+    ctx = ctx || this._contexto(proc);
+    var cot = ctx.cotacoes();
+    if (!cot.length) return null;
+    var mapa = ctx.mapa();
+    var self = this;
+    var linhas = ['O valor estimado da contratação foi obtido pela média aritmética dos preços das cotações consideradas ' +
+      'na pesquisa de preços (Mapa Comparativo de Preços), nos termos do art. 23 da Lei nº 14.133/2021:', ''];
+    mapa.itens.filter(function (i) { return i.n; }).forEach(function (i) {
+      linhas.push('• ' + i.item + (i.descricao ? ' – ' + i.descricao : '') + ': ' + i.n + ' cotação(ões); valor unitário médio de ' +
+        self.brl(i.valorUnitarioEstimado) + ' × ' + Number(i.quantidade).toLocaleString('pt-BR') + (i.unidade ? ' ' + i.unidade : '') +
+        ' = ' + self.brl(i.valorTotalEstimado) + ';');
+    });
+    linhas.push('', 'Valor total estimado da contratação: ' + this.brl(mapa.total) + '.');
+    return { valor: linhas.join('\n'), origem: 'Memória de cálculo da pesquisa de preços (' + cot.length + ' cotação(ões))' };
+  },
+
+  /** Parâmetros do art. 23, §1º, marcados conforme as fontes das cotações consideradas. */
+  modalidadeFontes: function (campo, ctx) {
+    var cot = ctx.cotacoes();
+    if (!cot.length) return null;
+    var self = this;
+    var incisos = {};
+    cot.forEach(function (c) { var x = self.INCISO_DA_FONTE[c.fonte]; if (x) incisos[x] = true; });
+    var marcadas = String(campo.opcoes || '').split(';').map(function (o) { return o.trim(); }).filter(function (o) {
+      var m = o.match(/^([IVX]+)\s*[–\-—)]/);
+      return m && incisos[m[1]];
+    });
+    if (!marcadas.length) return null;
+    return { valor: marcadas.join('; '), origem: 'Fontes das ' + cot.length + ' cotação(ões) da pesquisa de preços' };
+  },
+
+  /** Modalidade de licitação conforme a solução escolhida no ETP. */
+  modalidadeLicitacao: function (proc, vars, ctx) {
+    var v = vars.contratadaEtice === 'SIM' ? 'Contratação direta (dispensa/inexigibilidade)'
+      : vars.contratadaEtice === 'NAO' ? 'Pregão eletrônico' : '';
+    if (!v) return null;
+    return { valor: v, origem: 'Preenchido a partir de: ' + this._rotuloOrigem(['contratadaEtice'], proc, vars, ctx) };
   }
 };

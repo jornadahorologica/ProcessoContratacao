@@ -194,9 +194,14 @@ var ACOES = {
     var s = S.tar.sugestoes[d.campo];
     var el = $('#bloco-form [name="' + d.campo + '"]');
     if (!s || !el) return;
-    el.value = s.valor;
-    el.focus();
-    toast('Sugestão aplicada. Revise e clique em "Salvar dados".');
+    if (el.dataset.multi) {
+      var marcar = String(s.valor).split(';').map(function (x) { return x.trim(); });
+      $$('#bloco-form [name="' + d.campo + '"]').forEach(function (x) { x.checked = marcar.indexOf(x.value) >= 0; });
+    } else {
+      el.value = s.valor;
+      el.focus();
+    }
+    toast((s.mudou ? 'Valor atualizado' : 'Sugestão aplicada') + '. Revise e clique em "Salvar dados".');
   },
   expandirSecoes: function () {
     var secoes = $$('#bloco-form details.secao');

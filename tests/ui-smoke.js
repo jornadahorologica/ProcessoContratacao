@@ -172,9 +172,10 @@ function montarHtml() {
   await page.reload();
   await page.waitForSelector('#bloco-form details.secao');
   if ((await page.$$('#bloco-form details.secao')).length !== 13) throw new Error('ETP deveria ter 13 seções');
-  // Sugestão do DFD no inciso I
-  await page.click('details[data-secao=etpNecessidade] [data-acao=usarSugestao]');
-  if (!(await page.inputValue('[name=etpNecessidade]')).startsWith('Garantir a continuidade')) throw new Error('Sugestão não aplicada');
+  // Inciso I já preenchido com a necessidade do DFD (etiqueta "automático", editável)
+  if (!(await page.inputValue('[name=etpNecessidade]')).startsWith('Garantir a continuidade')) throw new Error('Necessidade do DFD não preenchida');
+  await page.waitForSelector('details[data-secao=etpNecessidade] summary .tag-auto');
+  await foto('18-etp-automatico');
   // Sem "Não se aplica": todos os itens são texto obrigatório
   if (await page.$('[name=etpImpactosAmbientais_nsa]')) throw new Error('O ETP não deveria ter "Não se aplica"');
   await page.fill('[name=etpImpactosAmbientais]', 'Serviço de TI sem impacto ambiental relevante.');
@@ -186,8 +187,8 @@ function montarHtml() {
   await page.click('text=Salvar dados');
   await esperarCarregar();
   if (!(await page.isVisible('details[data-secao=etpPrevisaoPca] [name=itemPCA]'))) throw new Error('Item / referência no PCA deveria aparecer sem clicar em editar');
-  await page.click('div:has(> [name=valorEstimadoEtp]) [data-acao=usarSugestao]');
-  if (await page.inputValue('[name=valorEstimadoEtp]') !== '2400000') throw new Error('Sugestão de valor (média) incorreta');
+  if (await page.inputValue('[name=valorEstimadoEtp]') !== '2400000') throw new Error('Valor estimado (média da pesquisa adiantada) incorreto');
+  if (!(await page.$('div:has(> [name=valorEstimadoEtp]) .tag-auto'))) throw new Error('Valor estimado deveria ter a etiqueta "automático"');
   const textos = { etpPrevisaoPca: 'Item 12 do PCA 2026.', etpRequisitos: 'Equipe com experiência em Java.', etpQuantidades: '12.000 UST/ano.',
     etpLevantamentoMercado: 'Foram avaliadas fábrica de software e alocação.', etpEstimativaValor: 'Média das propostas recebidas.',
     etpSolucao: 'Fábrica de software por UST.', etpParcelamento: 'Solução única, não parcelada.', etpResultados: 'Continuidade do SGS.',
@@ -243,6 +244,9 @@ function montarHtml() {
   await page.waitForSelector('.info-linha.adiantar');
   if (await page.$('[data-acao=concluir]')) throw new Error('Etapa adiantada não pode ser concluída');
   await esperarHash('#/processo/' + p2.numero + '/etapa/TR');
+  // Objeto já preenchido (seção fechada, com a etiqueta "automático"); abrir para editar
+  await page.waitForSelector('details[data-secao=trObjeto]:not([open]) summary .tag-auto');
+  await page.click('details[data-secao=trObjeto] summary');
   await page.fill('[name=trObjeto]', 'Sustentação do SGS (adiantado)');
   const risco = '.campo-tabela[data-tabela=trRiscos]';
   await page.fill(risco + ' tr.linha-tab >> nth=0 >> [data-col=risco]', 'Atraso na entrega');
