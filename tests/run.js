@@ -343,9 +343,14 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.strictEqual(wPr.valores.regiaoPreReserva, 'GRANDE FORTALEZA');
   assert.match(wPr.automaticos.modalidadeLicitacao, /Elaborar ETP/);
   assert.deepStrictEqual(wPr.pendencias.filter((x) => /Preencha/.test(x)),
-    ['Preencha o campo "Tipo de pré-reserva"', 'Preencha o campo "Ordenador de despesa"', 'Preencha o campo "Ação orçamentária"']);
+    ['Preencha o campo "Ordenador de despesa"']);
+  assert.strictEqual(wPr.valores.tipoPreReserva, '01 – AQUISIÇÕES (BENS E SERVIÇOS)', 'aquisição já marcada');
+  assert.ok(!wPr.campos.some((c) => c.chave === 'acaoOrcamentaria'), 'ação orçamentária = dotação');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago'], 'só a COTIC assina');
-  concluirSimples(env, p.id, 'PRE_RESERVA', { tipoPreReserva: 'Global', ordenadorDespesa: 'Secretário Executivo', acaoOrcamentaria: '10234' });
+  // Aditivo: exige o nº do contrato
+  env.ok('salvarCampos', pr.id, { tipoPreReserva: '02 – ADITIVO DE VALOR DE CONTRATO', ordenadorDespesa: 'Secretário Executivo' });
+  assert.match(env.falha('concluirTarefa', pr.id, ''), /Nº do contrato \(aditivo\)/);
+  concluirSimples(env, p.id, 'PRE_RESERVA', { contratoAditivo: '12/2025' });
 
   // Instrução: documentos assinados (FINAL); não objeção BID exigida; ETICE e Justificativa não
   const ins = tarefaAberta(env, p.id, 'INSTRUCAO');
@@ -657,7 +662,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '11');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '12');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -680,11 +685,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 11);
+  assert.strictEqual(ctx.configuracao.versao, 12);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10' });
@@ -714,10 +719,12 @@ teste('Encaminhar à CECOC: contratação direta encerra; pregão segue para an�
   env.ctx.Workflow._ativar(env.ctx.repo('Processos').obter(p.id), 'ENVIO_CECOC', '');
   env.novaExecucao();
   const t = tarefaAberta(env, p.id, 'ENVIO_CECOC');
-  assert.match(env.falha('concluirTarefa', t.id, ''), /Registre o envio da solicitação/);
-  env.ok('registrarEnvio', t.id, 'Despacho CESOP', '2026-11-20');
-  assert.strictEqual(tarefaAberta(env, p.id, 'ENVIO_CECOC').status, 'ABERTA', 'não fica aguardando retorno');
-  assert.match(env.falha('registrarRetorno', t.id, 'x', '2026-11-24'), /aguardando retorno/);
+  // Sem documento a anexar: basta confirmar o encaminhamento pelo SUITE
+  const wc = env.ok('abrirTarefa', t.id);
+  assert.deepStrictEqual(wc.blocos, ['C']);
+  assert.deepStrictEqual(wc.pendencias, ['Marque o item do checklist: Processo encaminhado à CECOC pelo SUITE']);
+  assert.match(env.falha('concluirTarefa', t.id, ''), /encaminhado à CECOC pelo SUITE/);
+  env.ok('marcarChecklist', t.id, wc.checklist[0].id, true);
   env.ok('concluirTarefa', t.id, '');
   const det = env.ok('detalharProcesso', p.id);
   assert.strictEqual(det.processo.status, 'CONCLUIDO');
@@ -918,7 +925,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   const S = env.ctx;
   const camposPre = S.ConfigService.campos('CONTRATACAO', 'PRE_RESERVA');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(camposPre.map((c) => c.chave))), ['nupPreReserva', 'tipoPreReserva',
-    'modalidadeLicitacao', 'valorPreReserva', 'objetoPreReserva', 'ordenadorDespesa', 'regiaoPreReserva', 'acaoOrcamentaria', 'dotacoes']);
+    'contratoAditivo', 'modalidadeLicitacao', 'valorPreReserva', 'objetoPreReserva', 'ordenadorDespesa', 'regiaoPreReserva', 'dotacoes']);
   camposPre.splice(0, camposPre.length - 1);
   assert.match(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"","fonte":""}]' }).join(), /ao menos uma linha/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"1","fonte":"Tesouro"}]' }))), []);
@@ -1071,6 +1078,28 @@ teste('Texto com formatação: colado do Word/Docs, gravado limpo e escrito no d
   env.novaExecucao();
   const dados = env.ctx.DocumentoService.dadosSubstituicao(env.ctx.repo('Processos').obter(p.id));
   assert.ok(dados.trExecucao.includes('• Sustentação do sistema;\n• Evolução corretiva.\n1. Primeira fase'), dados.trExecucao);
+});
+
+teste('Pesquisa de preço por proposta: fornecedor uma vez e o preço de cada item', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const p = env.ok('criarProcesso', { titulo: 'Proposta', objeto: 'Serviços' });
+  const forn = { fornecedor: 'Empresa A', cnpj: '00.000.000/0001-00', fonte: 'Fornecedor (cotação direta)', dataCotacao: '2026-12-01', referencia: 'E-mail' };
+  const r = env.ok('salvarProposta', p.id, Object.assign({}, forn, { itens: [
+    { item: '12345', descricao: 'UST', unidade: 'UST', quantidade: 1000, valorUnitario: '150,00' },
+    { item: '67890', descricao: 'Treinamento', unidade: 'Turma', quantidade: 2, valorUnitario: 3000 },
+    { item: '99999', unidade: 'Un', quantidade: 1, valorUnitario: '' } // não cotado
+  ] }));
+  assert.strictEqual(r.length, 2);
+  const cot = env.ok('detalharProcesso', p.id) && env.ok('calcularMapa', p.id, 'MEDIA');
+  assert.deepStrictEqual(cot.itens.map((i) => [i.item, i.n, i.valorTotalEstimado]), [['12345', 1, 150000], ['67890', 1, 6000]]);
+  assert.ok(cot.itens[0].cotacoes[0].cnpj === forn.cnpj && cot.itens[1].cotacoes[0].fornecedor === 'Empresa A');
+  // Validações: fornecedor, ao menos um valor; item inválido => nada gravado
+  assert.match(env.falha('salvarProposta', p.id, { itens: [{ item: 'X', valorUnitario: 1 }] }), /fornecedor/);
+  assert.match(env.falha('salvarProposta', p.id, { fornecedor: 'B', itens: [{ item: 'X', valorUnitario: '' }] }), /ao menos um item/);
+  assert.match(env.falha('salvarProposta', p.id, { fornecedor: 'B', itens: [
+    { item: '67890', unidade: 'Turma', quantidade: 2, valorUnitario: 2800 }, { item: '12345', unidade: 'UST', quantidade: 500, valorUnitario: 140 }] }), /mesma quantidade/);
+  assert.strictEqual(env.ok('calcularMapa', p.id, 'MEDIA').itens[1].n, 1, 'proposta recusada inteira');
 });
 
 // ------------------------------------------------------------------ execução

@@ -99,6 +99,16 @@ var ACOES = {
     acaoTela('registrarRetorno', [S.tarefaId, $('#ret-ref').value, $('#ret-data').value], 'Retorno registrado.');
   },
   concluir: function () {
+    var pendente = anexoPendente();
+    if (pendente) {
+      return Dialogo.abrir({ tipo: 'aviso', icone: 'alerta', titulo: 'Faltou clicar em “' + pendente + '”',
+        texto: 'Você escolheu um arquivo/link no bloco Documentos, mas ele ainda não foi ' + (pendente === 'Anexar' ? 'anexado' : 'vinculado') + '.',
+        botoes: [{ rotulo: 'Concluir mesmo assim', valor: 'seguir', classe: 'sec' }, { rotulo: 'Voltar e ' + pendente.toLowerCase(), valor: 'voltar' }] })
+        .then(function (op) {
+          if (op === 'seguir') { limparAnexoPendente(); ACOES.concluir(); }
+          else if (op === 'voltar') { var b = $('.btn.chamar'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.focus(); } }
+        });
+    }
     var nome = S.tar.etapa.nome;
     var prox = (S.tar.proximas || []).filter(function (x) { return !x.automatica; });
     var auto = (S.tar.proximas || []).filter(function (x) { return x.automatica; });
@@ -218,6 +228,27 @@ var ACOES = {
   salvarCotacao: function () {
     acaoTela('salvarCotacao', [S.procId, valoresForm($('#form-cot'))], 'Cotação registrada.');
   },
+  /** Proposta de um fornecedor: dados uma vez + valor de cada item (linhas sem valor são ignoradas). */
+  salvarProposta: function () {
+    var f = $('#form-prop');
+    var p = valoresForm(f);
+    p.itens = $$('tr.linha-prop', f).map(function (tr) {
+      var o = {};
+      $$('[data-col]', tr).forEach(function (el) { o[el.dataset.col] = el.value; });
+      return o;
+    });
+    var n = p.itens.filter(function (i) { return String(i.valorUnitario || '').trim() !== ''; }).length;
+    if (!String(p.fornecedor || '').trim()) return toast('Informe o fornecedor / órgão.', true);
+    if (!n) return toast('Informe o valor unitário de ao menos um item.', true);
+    acaoTela('salvarProposta', [S.procId, p], n === 1 ? '1 cotação registrada.' : n + ' cotações registradas.');
+  },
+  adicionarLinhaProp: function () {
+    var f = $('#form-prop');
+    $('table.tabela-prop', f).tBodies[0].appendChild($('#tpl-linha-prop').content.cloneNode(true));
+    var ultima = $$('tr.linha-prop', f).pop();
+    if (ultima) $('[data-col=item]', ultima).focus();
+  },
+  removerLinhaProp: function (d, el) { el.closest('tr').remove(); },
   removerCotacao: function (d) {
     Dialogo.abrir({ tipo: 'perigo', icone: 'lixo', titulo: 'Excluir esta cotação?', texto: 'A exclusão fica registrada no histórico.',
       ok: 'Excluir', classeOk: 'perigo cheio' })
@@ -340,6 +371,17 @@ var ACOES = {
 };
 
 var MUDANCAS = {
+  /** Nova linha da proposta: item já cotado => mesma unidade e quantidade (travadas). */
+  itemProposta: function (el) {
+    var tr = el.closest('tr');
+    var item = ((S.tar && S.tar.itensCotados) || {})[String(el.value || '').trim().replace(/\s+/g, ' ').toUpperCase()];
+    ['unidade', 'quantidade'].forEach(function (k) {
+      var campo = $('[data-col=' + k + ']', tr);
+      campo.readOnly = !!item;
+      if (item) campo.value = item[k] === null || item[k] === undefined ? '' : item[k];
+    });
+    if (item && !$('[data-col=descricao]', tr).value) $('[data-col=descricao]', tr).value = item.descricao || '';
+  },
   /** Item já cotado: preenche e trava unidade e quantidade (mesmos valores para todas as cotações do item). */
   itemCotacao: function (el) {
     var f = $('#form-cot');
@@ -375,7 +417,26 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('keydown', function (ev) {
   if (ev.target.dataset && ev.target.dataset.inteiro && /^[.,eE+\-]$/.test(ev.key)) ev.preventDefault();
 });
+/** Arquivo escolhido / link colado e ainda não anexado: destaca o botão correspondente. */
+function destacarBotaoAnexo(el) {
+  var b = el && el.dataset && el.dataset.destacar && document.getElementById(el.dataset.destacar);
+  if (!b) return;
+  var tem = el.type === 'file' ? !!(el.files && el.files.length) : String(el.value || '').trim() !== '';
+  b.classList.toggle('chamar', tem);
+  b.classList.toggle('sec', !tem);
+}
+function anexoPendente() {
+  var arq = $('#wt-arq'), link = $('#wt-link');
+  if (arq && arq.files && arq.files.length) return 'Anexar';
+  if (link && String(link.value || '').trim()) return 'Vincular';
+  return '';
+}
+function limparAnexoPendente() {
+  ['#wt-arq', '#wt-link'].forEach(function (s) { var el = $(s); if (el) { el.value = ''; destacarBotaoAnexo(el); } });
+}
+document.addEventListener('input', function (ev) { destacarBotaoAnexo(ev.target); });
 document.addEventListener('change', function (ev) {
+  destacarBotaoAnexo(ev.target);
   var el = ev.target.closest('[data-change]');
   if (el && MUDANCAS[el.dataset.change]) MUDANCAS[el.dataset.change](el);
   if (ev.target.closest('#area-trabalho')) reavaliarCondicoes(); // campos que dependem da resposta (ex.: justificativa se SIM)

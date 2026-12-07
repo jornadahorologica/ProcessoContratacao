@@ -642,6 +642,38 @@ var Migracoes = {
           });
         }
       }
+    },
+    {
+      versao: 12,
+      descricao: 'Ajustes do PO: tipo da pré-reserva em lista (aquisição ou aditivo, com o nº do contrato), sem "ação orçamentária"; ' +
+        'Encaminhar à CECOC só com a confirmação do envio pelo SUITE',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        var AQUISICAO = '01 – AQUISIÇÕES (BENS E SERVIÇOS)';
+        M.ajustarCampo(F, 'PRE_RESERVA', 'tipoPreReserva', {
+          tipo: 'selecao', valorPadrao: '[AUTO]' + AQUISICAO,
+          opcoes: AQUISICAO + ';02 – ADITIVO DE VALOR DE CONTRATO;03 – ADITIVO DE VALOR/PRAZO DE CONTRATO'
+        });
+        M.upsert('cfg_Campos', {
+          id: F + '.PRE_RESERVA.CONTRATO', fluxoId: F, etapaCodigo: 'PRE_RESERVA', chave: 'contratoAditivo',
+          rotulo: 'Nº do contrato (aditivo)', tipo: 'texto', obrigatorio: true, opcoes: '', ajuda: '', valorPadrao: '',
+          linha: 'pr1', secao: '', condicao: 'tipoPreReserva != ' + AQUISICAO, ordem: 11.5
+        });
+        M.remover('cfg_Campos', function (c) { return c.fluxoId === F && c.etapaCodigo === 'PRE_RESERVA' && c.chave === 'acaoOrcamentaria'; });
+
+        // CECOC: não há documento a anexar; basta confirmar o encaminhamento pelo SUITE
+        if (repo('cfg_Etapas').obter(F + '.ENVIO_CECOC')) {
+          repo('cfg_Etapas').atualizar(F + '.ENVIO_CECOC', {
+            blocos: 'C', documentoTipo: '',
+            descricao: 'Encaminhe o processo instruído à CECOC pelo SUITE e confirme abaixo. Pendências da CECOC entram na aba ' +
+              'Diligências. Pregão: segue para a análise das propostas recebidas. Contratação direta: o processo é encerrado no sistema.'
+          });
+        }
+        M.upsert('cfg_ChecklistItens', {
+          id: F + '.ENVIO_CECOC.SUITE', fluxoId: F, etapaCodigo: 'ENVIO_CECOC',
+          descricao: 'Processo encaminhado à CECOC pelo SUITE', obrigatorio: true, ordem: 1
+        });
+      }
     }
   ]
 };

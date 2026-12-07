@@ -284,6 +284,10 @@ function montarHtml() {
   await foto('16-tr-adiantado-riscos');
 
   // ---------------- Pesquisa de preço: descarte com motivo e item padronizado
+  // Códigos do Catálogo SEPLAG: aparecem como itens da proposta na pesquisa de preço
+  const tCod = ok('detalharProcesso', p2.id).tarefas.find((t) => t.etapaCodigo === 'COD_ITEM' && t.status === 'ABERTA');
+  if (tCod) ok('salvarCampos', tCod.id, { itensCatalogo: [{ codigo: 'UST', referencia: 'Serviço técnico (UST)' }, { codigo: '45678', referencia: 'Treinamento' }] });
+  else ok('salvarCamposEtapa', p2.id, 'COD_ITEM', { itensCatalogo: [{ codigo: 'UST', referencia: 'Serviço técnico (UST)' }, { codigo: '45678', referencia: 'Treinamento' }] });
   await page.goto('http://app.local/exec#/processo/' + p2.numero + '/etapa/PESQUISA_PRECO');
   await page.reload();
   await page.waitForSelector('#bloco-cot [data-acao=considerarCotacao]');
@@ -301,13 +305,38 @@ function montarHtml() {
   await page.click('#dialogo .pe .btn:last-child');
   await esperarCarregar();
   await page.waitForSelector('#bloco-cot .ajuda:has-text("Descartada: Preço fora da média do mercado")');
-  await page.click('#bloco-cot summary:has-text("Registrar cotação")');
-  if (await page.inputValue('#form-cot [name=unidade]') !== 'UST') throw new Error('Unidade deveria vir do DFD');
-  await page.fill('#form-cot [name=item]', 'ust');
-  await page.dispatchEvent('#form-cot [name=item]', 'change');
-  if (await page.inputValue('#form-cot [name=quantidade]') !== '12000' || !(await page.$eval('#form-cot [name=quantidade]', (e) => e.readOnly))) {
-    throw new Error('Item já cotado deveria preencher e travar a quantidade');
+  // Proposta de um fornecedor: dados uma vez e o preço de cada código de item
+  await page.click('#bloco-cot summary:has-text("Registrar proposta")');
+  const linhasProp = '#form-prop tr.linha-prop';
+  if ((await page.$$(linhasProp)).length !== 2) throw new Error('A proposta deveria listar os 2 códigos de item');
+  if (!(await page.$eval(linhasProp + ' >> nth=0 >> [data-col=quantidade]', (e) => e.readOnly && e.value === '12000'))) {
+    throw new Error('Item já cotado: quantidade travada igual às demais cotações');
   }
+  if (await page.inputValue(linhasProp + ' >> nth=1 >> [data-col=unidade]') !== 'UST') throw new Error('Unidade do novo item deveria vir do DFD');
+  await page.fill('#form-prop [name=fornecedor]', 'Empresa C');
+  await page.fill('#form-prop [name=cnpj]', '11.111.111/0001-11');
+  await page.fill(linhasProp + ' >> nth=0 >> [data-col=valorUnitario]', '205');
+  await page.fill(linhasProp + ' >> nth=1 >> [data-col=valorUnitario]', '1500');
+  await page.fill(linhasProp + ' >> nth=1 >> [data-col=quantidade]', '2');
+  await foto('20-proposta-fornecedor');
+  const antes = ok('calcularMapa', p2.id, 'MEDIA').itens.reduce((a, i) => a + i.cotacoes.length, 0);
+  await page.click('[data-acao=salvarProposta]');
+  await esperarCarregar();
+  const mapaDepois = ok('calcularMapa', p2.id, 'MEDIA');
+  if (mapaDepois.itens.reduce((a, i) => a + i.cotacoes.length, 0) !== antes + 2) throw new Error('A proposta deveria gerar 2 cotações');
+  if (!mapaDepois.itens.find((i) => i.item === '45678').cotacoes.every((c) => c.fornecedor === 'Empresa C' && c.cnpj === '11.111.111/0001-11')) {
+    throw new Error('Fornecedor e CNPJ informados uma vez para todos os itens');
+  }
+  // Arquivo escolhido sem clicar em "Anexar": botão destacado e aviso ao concluir
+  await page.setInputFiles('#wt-arq', { name: 'orcamento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') });
+  await page.waitForSelector('#wt-btn-anexar.chamar');
+  await foto('21-anexar-destacado');
+  await page.evaluate(() => { ACOES.concluir(); }); // sem esperar o pop-up fechar (o botão só fica ativo sem pendências)
+  await page.waitForSelector('#dialogo :text("Faltou clicar em “Anexar”")');
+  await foto('22-aviso-anexar');
+  await page.click('#dialogo .pe .btn:last-child');
+  await page.waitForSelector('#dialogo .dlg', { state: 'detached' });
+  if (!(await page.$('#wt-btn-anexar.chamar'))) throw new Error('Voltar: arquivo continua escolhido para anexar');
 
   // Endereço inválido cai no painel
   await page.goto('http://app.local/exec#/rota/que/nao/existe');

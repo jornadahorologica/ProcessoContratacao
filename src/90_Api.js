@@ -66,6 +66,7 @@ var API = {
   assinarNoSuite: ['E', function (processoId, tipo, tarefaId, data, ordens) { return AssinaturaService.assinarNoSuite(processoId, tipo, tarefaId, data, ordens); }],
 
   salvarCotacao: ['E', function (processoId, c) { return PesquisaPrecoService.salvar(processoId, c); }],
+  salvarProposta: ['E', function (processoId, p) { return PesquisaPrecoService.salvarProposta(processoId, p); }],
   removerCotacao: ['E', function (id) { PesquisaPrecoService.remover(id); return true; }],
   considerarCotacao: ['E', function (id, considerado, motivo) { return PesquisaPrecoService.considerar(id, considerado, motivo); }],
   calcularMapa: ['L', function (processoId, metodo) { return PesquisaPrecoService.calcularMapa(processoId, metodo); }],

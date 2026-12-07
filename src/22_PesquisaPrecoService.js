@@ -43,8 +43,28 @@ var PesquisaPrecoService = {
     return r;
   },
 
-  salvar: function (processoId, c) {
+  /** Regras da cotação: valor válido e, para item já cotado, mesma unidade e quantidade. */
+  _validar: function (processoId, c) {
     if (Utils.vazio(c.item)) throw Utils.erro('Informe o item.');
+    var valor = daCelula_(c.valorUnitario, 'n');
+    if (valor === null || valor < 0) throw Utils.erro('Valor unitário inválido' + (c.item ? ' (item "' + c.item + '")' : '') + '.');
+    var existente = this.itens(processoId, c.id)[this.chaveItem(c.item)];
+    if (!existente) return;
+    var unidade = String(c.unidade || '').trim() || existente.unidade;
+    var quantidade = daCelula_(c.quantidade, 'n');
+    if (quantidade === null) quantidade = existente.quantidade;
+    if (this.chaveItem(unidade) !== this.chaveItem(existente.unidade)) {
+      throw Utils.erro('O item "' + existente.item + '" já está registrado com a unidade "' + (existente.unidade || '—') +
+        '". Use a mesma unidade em todas as cotações do item.');
+    }
+    if (Number(quantidade) !== Number(existente.quantidade)) {
+      throw Utils.erro('O item "' + existente.item + '" já está registrado com a quantidade ' + existente.quantidade +
+        '. Use a mesma quantidade em todas as cotações do item.');
+    }
+  },
+
+  salvar: function (processoId, c) {
+    this._validar(processoId, c);
     var valor = daCelula_(c.valorUnitario, 'n');
     if (valor === null || valor < 0) throw Utils.erro('Valor unitário inválido.');
     var item = String(c.item).trim().replace(/\s+/g, ' ');
@@ -94,6 +114,35 @@ var PesquisaPrecoService = {
     Historico.registrar(processoId, '', c.id ? 'COTACAO_ALTERADA' : 'COTACAO_REGISTRADA',
       dados.item + ' — ' + dados.fornecedor + ' — R$ ' + valor);
     return reg;
+  },
+
+  /**
+   * Proposta de um fornecedor com vários itens: os dados do fornecedor são
+   * informados uma vez e cada item com valor vira uma cotação. Itens sem
+   * valor são ignorados (o fornecedor não cotou). Tudo ou nada: se um item
+   * for inválido, nenhuma cotação é gravada.
+   */
+  salvarProposta: function (processoId, p) {
+    p = p || {};
+    if (Utils.vazio(p.fornecedor)) throw Utils.erro('Informe o fornecedor / órgão da proposta.');
+    var itens = (p.itens || []).filter(function (i) { return i && !Utils.vazio(i.valorUnitario); });
+    if (!itens.length) throw Utils.erro('Informe o valor unitário de ao menos um item.');
+    var self = this;
+    // Valida todos os itens antes de gravar qualquer um
+    var vistos = {};
+    itens.forEach(function (i) {
+      if (Utils.vazio(i.item)) throw Utils.erro('Informe o item da linha com valor ' + i.valorUnitario + '.');
+      var k = self.chaveItem(i.item);
+      if (vistos[k]) throw Utils.erro('O item "' + i.item + '" aparece mais de uma vez na proposta.');
+      vistos[k] = true;
+      self._validar(processoId, i);
+    });
+    return itens.map(function (i) {
+      return self.salvar(processoId, {
+        item: i.item, descricao: i.descricao, unidade: i.unidade, quantidade: i.quantidade, valorUnitario: i.valorUnitario,
+        fornecedor: p.fornecedor, cnpj: p.cnpj, fonte: p.fonte, dataCotacao: p.dataCotacao, referencia: p.referencia, observacao: p.observacao
+      });
+    });
   },
 
   /** Considera ou descarta uma cotação no cálculo do mapa. Descartar exige justificativa. */

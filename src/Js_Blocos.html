@@ -259,12 +259,25 @@ function tabelaDocs(docs, ed, assinaturas) {
   }).join('') + '</table>';
 }
 
-function formAnexo(prefixo, tipoPadrao) {
-  return '<div class="linha" style="margin-top:10px"><div><label>Tipo</label><select id="' + prefixo + '-tipo">' + opcoesTiposDoc(tipoPadrao || 'OUTRO') + '</select></div>' +
-    '<div><label>Arquivo</label><input type="file" id="' + prefixo + '-arq"></div>' +
-    '<div style="flex:0 0 auto;align-self:end"><button class="btn sec" data-acao="anexar" data-prefixo="' + prefixo + '">' + ic('anexo', 15) + 'Anexar</button></div></div>' +
-    '<div class="linha"><div><label>…ou vincular arquivo já existente no Drive (link)</label><input id="' + prefixo + '-link" placeholder="https://drive.google.com/..."></div>' +
-    '<div style="flex:0 0 auto;align-self:end"><button class="btn sec" data-acao="vincular" data-prefixo="' + prefixo + '">' + ic('link', 15) + 'Vincular</button></div></div>';
+/**
+ * Anexar arquivo ou vincular link. tipos (opcional) = só esses tipos na lista (ex.: instrução: os que faltam).
+ * Ao escolher o arquivo ou colar o link, o botão Anexar/Vincular fica destacado até ser clicado.
+ */
+function formAnexo(prefixo, tipoPadrao, tipos) {
+  var opcoes = tipos ? tipos.map(function (t) {
+    return '<option value="' + esc(t.codigo) + '"' + (t.codigo === tipoPadrao ? ' selected' : '') + '>' + esc(t.nome) + '</option>';
+  }).join('') : opcoesTiposDoc(tipoPadrao || 'OUTRO');
+  return '<div class="linha" style="margin-top:10px"><div><label>Tipo</label><select id="' + prefixo + '-tipo">' + opcoes + '</select></div>' +
+    '<div><label>Arquivo</label><input type="file" id="' + prefixo + '-arq" data-destacar="' + prefixo + '-btn-anexar"></div>' +
+    '<div style="flex:0 0 auto;align-self:end"><button class="btn sec" id="' + prefixo + '-btn-anexar" data-acao="anexar" data-prefixo="' + prefixo + '">' + ic('anexo', 15) + 'Anexar</button></div></div>' +
+    '<div class="linha"><div><label>…ou vincular arquivo já existente no Drive (link)</label><input id="' + prefixo + '-link" data-destacar="' + prefixo + '-btn-vincular" placeholder="https://drive.google.com/..."></div>' +
+    '<div style="flex:0 0 auto;align-self:end"><button class="btn sec" id="' + prefixo + '-btn-vincular" data-acao="vincular" data-prefixo="' + prefixo + '">' + ic('link', 15) + 'Vincular</button></div></div>';
+}
+/** Instrução: tipos de documento que ainda faltam (+ "Outro documento"). */
+function tiposQueFaltam(w) {
+  var falta = (w.instrucao || []).filter(function (i) { return i.exigido && !i.ok; }).map(function (i) { return { codigo: i.codigo, nome: i.nome }; });
+  var outro = (S.ctx.tiposDocumento || []).filter(function (t) { return t.codigo === 'OUTRO'; })[0];
+  return falta.concat(outro ? [{ codigo: outro.codigo, nome: outro.nome }] : []);
 }
 
 function bDocumentos(w, ed) {
@@ -291,7 +304,15 @@ function bDocumentos(w, ed) {
   return '<div class="bloco" id="bloco-docs">' + cabBloco('doc', 'Documentos' + (tipo ? ' — ' + esc(nomeTipoDoc(tipo)) : ''), botoes) + info +
     (w.documentoDesatualizado ? '<div class="info-linha aguardando">' + ic('alerta', 15) + '<span>Os dados mudaram depois que o documento foi gerado. ' +
       'Ele será <b>gerado novamente</b> ao concluir ou ao assinar — ou clique em "Gerar" para revisar antes.</span></div>' : '') +
-    tabelaDocs(w.documentos, ed, w.assinaturas) + (ed ? formAnexo('wt', w.etapa.documentoTipo) : '') + '</div>';
+    tabelaDocs(w.documentos, ed, w.assinaturas) + (ed ? anexoDaEtapa(w) : '') + '</div>';
+}
+function anexoDaEtapa(w) {
+  if (w.blocos.indexOf('I') < 0) return formAnexo('wt', w.etapa.documentoTipo);
+  var tipos = tiposQueFaltam(w);
+  var faltam = tipos.filter(function (t) { return t.codigo !== 'OUTRO'; });
+  return (faltam.length ? '<p class="ajuda" style="margin-top:10px">Na lista aparecem só os documentos que ainda faltam (' + faltam.length + ').</p>'
+    : '<div class="info-linha" style="margin-top:10px">' + ic('check', 15) + '<span>Todos os documentos exigidos estão OK. ' +
+      'Para substituir algum, use a aba <b>Documentos</b>.</span></div>') + formAnexo('wt', tipos[0].codigo, tipos);
 }
 
 function bSolicitacao(w, ed) {
@@ -316,42 +337,72 @@ function bSolicitacao(w, ed) {
 }
 
 function bCotacoes(w, ed) {
-  var cot = w.cotacoes || [];
-  // Novo item: unidade e quantidade vêm do DFD (o valor unitário é informado pelo consultor)
-  var unidadeDfd = String(w.valores.unidadeMedidaDFD || '').split(' (')[0].trim();
-  var qtdDfd = w.valores.quantidadeDFD || 1;
-  // Itens: os já cotados e os códigos do Catálogo SEPLAG (etapa "Código do item"); um só código e nada cotado = já vem no campo
-  var codigos = linhasTabela({ opcoes: 'codigo|Código;referencia|Referência' }, w.valores.itensCatalogo).map(function (l) {
-    return String(l.codigo || '').trim();
-  }).filter(String);
-  var opcoesItem = Object.keys(w.itensCotados || {}).map(function (k) { return w.itensCotados[k].item; });
-  codigos.forEach(function (cod) { if (opcoesItem.indexOf(cod) < 0) opcoesItem.push(cod); });
-  var itemPadrao = codigos.length === 1 && !cot.length ? codigos[0] : '';
+  var cot = (w.cotacoes || []).slice().sort(function (a, b) {
+    return String(a.fornecedor).localeCompare(String(b.fornecedor)) || String(a.item).localeCompare(String(b.item));
+  });
   var h = '<div class="bloco" id="bloco-cot">' + cabBloco('dinheiro', 'Cotações');
-  h += cot.length ? '<table><tr><th>Item</th><th>Fornecedor</th><th>Fonte</th><th>Data</th><th class="num">Qtd</th><th class="num">Valor unit.</th><th>Considerada</th><th></th></tr>' +
+  h += cot.length ? '<table><tr><th>Fornecedor</th><th>Item</th><th>Fonte</th><th>Data</th><th class="num">Qtd</th><th class="num">Valor unit.</th><th>Considerada</th><th></th></tr>' +
     cot.map(function (c) {
-      return '<tr><td>' + esc(c.item) + (c.descricao ? '<br><span class="ajuda">' + esc(c.descricao) + '</span>' : '') + '</td><td>' + esc(c.fornecedor) +
-        (c.cnpj ? '<br><span class="ajuda">' + esc(c.cnpj) + '</span>' : '') + '</td><td>' + esc(c.fonte) + '</td><td>' + dataBR(c.dataCotacao) + '</td>' +
+      return '<tr><td>' + esc(c.fornecedor) + (c.cnpj ? '<br><span class="ajuda">' + esc(c.cnpj) + '</span>' : '') + '</td><td>' + esc(c.item) +
+        (c.descricao ? '<br><span class="ajuda">' + esc(c.descricao) + '</span>' : '') + '</td><td>' + esc(c.fonte) + '</td><td>' + dataBR(c.dataCotacao) + '</td>' +
         '<td class="num">' + esc(c.quantidade) + ' ' + esc(c.unidade) + '</td><td class="num">' + brl(c.valorUnitario) + '</td>' +
         '<td>' + caixaConsiderar(c, ed) + '</td>' +
         '<td>' + (ed ? '<button class="btn sec peq" data-acao="removerCotacao" data-id="' + esc(c.id) + '">Excluir</button>' : '') + '</td></tr>';
     }).join('') + '</table>' : '<div class="vazio">Nenhuma cotação registrada.</div>';
-  if (ed) {
-    h += '<details style="margin-top:10px"' + (cot.length ? '' : ' open') + '><summary><b>+ Registrar cotação</b></summary><div id="form-cot">' +
-      '<p class="ajuda">Unidade e quantidade vêm do DFD. Todas as cotações de um mesmo item usam a mesma unidade e quantidade: ao escolher um item já cotado, esses campos são preenchidos.</p>' +
-      '<div class="linha"><div><label>Item <span class="obrig">*</span></label><input name="item" list="lista-itens" data-change="itemCotacao" ' +
-      'placeholder="Escolha um item já cotado, um código do catálogo ou digite um novo" value="' + esc(itemPadrao) + '"></div>' +
-      '<div><label>Descrição</label><input name="descricao"></div></div>' +
-      '<datalist id="lista-itens">' + opcoesItem.map(function (i) { return '<option value="' + esc(i) + '">'; }).join('') + '</datalist>' +
-      '<div class="linha"><div><label>Unidade</label><input name="unidade" placeholder="UST, mês, un" value="' + esc(unidadeDfd) + '"></div>' +
-      '<div><label>Quantidade</label><input type="number" name="quantidade" value="' + esc(qtdDfd) + '"></div>' +
-      '<div><label>Valor unitário (R$) <span class="obrig">*</span></label><input type="number" step="0.01" name="valorUnitario"></div></div>' +
-      '<div class="linha"><div><label>Fonte</label><select name="fonte">' + (w.fontes || []).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
-      '<div><label>Fornecedor / órgão</label><input name="fornecedor"></div><div><label>CNPJ</label><input name="cnpj"></div></div>' +
-      '<div class="linha"><div><label>Data da cotação</label><input type="date" name="dataCotacao"></div><div><label>Referência (link, nº contrato, ata)</label><input name="referencia"></div></div>' +
-      '<div class="acoes" style="margin-top:10px"><button class="btn" data-acao="salvarCotacao">Adicionar cotação</button></div></div></details>';
-  }
+  if (ed) h += formProposta(w, !cot.length);
   return h + '</div>';
+}
+
+/** Itens da proposta: os códigos do Catálogo SEPLAG (etapa "Código do item") e os itens já cotados. */
+function itensDaProposta(w) {
+  var unidadeDfd = String(w.valores.unidadeMedidaDFD || '').split(' (')[0].trim();
+  var qtdDfd = w.valores.quantidadeDFD || 1;
+  var lista = [], chaves = {};
+  var chave = function (x) { return String(x || '').trim().replace(/\s+/g, ' ').toUpperCase(); };
+  linhasTabela({ opcoes: 'codigo|Código;referencia|Referência' }, w.valores.itensCatalogo).forEach(function (l) {
+    var cod = String(l.codigo || '').trim();
+    if (!cod || chaves[chave(cod)]) return;
+    chaves[chave(cod)] = true;
+    var ja = (w.itensCotados || {})[chave(cod)];
+    lista.push({ item: ja ? ja.item : cod, referencia: l.referencia || '', descricao: ja ? ja.descricao : '', unidade: ja ? ja.unidade : unidadeDfd,
+      quantidade: ja ? ja.quantidade : qtdDfd, travado: !!ja });
+  });
+  Object.keys(w.itensCotados || {}).forEach(function (k) {
+    if (chaves[k]) return;
+    var i = w.itensCotados[k];
+    lista.push({ item: i.item, referencia: '', descricao: i.descricao, unidade: i.unidade, quantidade: i.quantidade, travado: true });
+  });
+  return { itens: lista, unidadeDfd: unidadeDfd, qtdDfd: qtdDfd };
+}
+function linhaProposta(i, livre) {
+  var ro = i.travado ? ' readonly title="Mesma unidade e quantidade das demais cotações do item"' : '';
+  return '<tr class="linha-prop">' +
+    '<td>' + (livre ? '<input data-col="item" data-change="itemProposta" list="lista-itens" placeholder="Item / código">'
+      : '<b>' + esc(i.item) + '</b><input type="hidden" data-col="item" value="' + esc(i.item) + '">' +
+        (i.referencia ? '<div class="ajuda">' + esc(i.referencia) + '</div>' : '')) + '</td>' +
+    '<td><input data-col="descricao" value="' + esc(i.descricao || '') + '" placeholder="Descrição na proposta"></td>' +
+    '<td style="width:110px"><input data-col="unidade" value="' + esc(i.unidade || '') + '"' + ro + '></td>' +
+    '<td style="width:110px"><input type="number" data-col="quantidade" value="' + esc(i.quantidade) + '"' + ro + '></td>' +
+    '<td style="width:150px"><input type="number" step="0.01" min="0" data-col="valorUnitario" placeholder="R$"></td>' +
+    (livre ? '<td class="acao-linha"><button class="btn sec peq" data-acao="removerLinhaProp" title="Remover linha">' + ic('x', 13) + '</button></td>' : '<td></td>') + '</tr>';
+}
+/** Proposta de um fornecedor: os dados dele uma vez e o valor de cada item (vazio = não cotou). */
+function formProposta(w, aberto) {
+  var d = itensDaProposta(w);
+  var novo = { item: '', descricao: '', unidade: d.unidadeDfd, quantidade: d.qtdDfd };
+  return '<details style="margin-top:10px"' + (aberto ? ' open' : '') + '><summary><b>+ Registrar proposta de um fornecedor</b></summary><div id="form-prop">' +
+    '<div class="linha"><div><label>Fornecedor / órgão <span class="obrig">*</span></label><input name="fornecedor"></div>' +
+    '<div><label>CNPJ</label><input name="cnpj"></div>' +
+    '<div><label>Fonte</label><select name="fonte">' + (w.fontes || []).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="linha"><div><label>Data da cotação</label><input type="date" name="dataCotacao"></div><div><label>Referência (link, nº contrato, ata, e-mail)</label><input name="referencia"></div></div>' +
+    '<p class="ajuda" style="margin-top:10px">Informe o <b>valor unitário</b> de cada item cotado por este fornecedor; deixe em branco o que ele não cotou. ' +
+    'Unidade e quantidade vêm do DFD (itens já cotados usam as mesmas das demais cotações).</p>' +
+    '<table class="tabela-prop"><tr><th>Item</th><th>Descrição</th><th>Unidade</th><th>Quantidade</th><th>Valor unitário (R$) *</th><th></th></tr>' +
+    (d.itens.length ? d.itens.map(function (i) { return linhaProposta(i, false); }).join('') : linhaProposta(novo, true)) +
+    '</table><template id="tpl-linha-prop">' + linhaProposta(novo, true) + '</template>' +
+    '<datalist id="lista-itens">' + d.itens.map(function (i) { return '<option value="' + esc(i.item) + '">'; }).join('') + '</datalist>' +
+    '<div class="acoes" style="margin-top:8px"><button class="btn sec peq" data-acao="adicionarLinhaProp">+ Outro item</button>' +
+    '<span style="flex:1"></span><button class="btn" data-acao="salvarProposta">' + ic('check', 15) + 'Registrar proposta</button></div></div></details>';
 }
 
 /** Caixa "Considerada": desmarcar pede o motivo do descarte (pop-up). */
