@@ -88,6 +88,7 @@ function montarHtml() {
   if (!(await page.$('#form-novo [name=dataAberturaSuite]'))) throw new Error('Novo processo deveria ter a data de abertura no SUITE');
   await page.fill('[name=titulo]', 'Novo contrato SGS');
   await page.fill('[name=objeto]', 'Sustentação e evolução do SGS');
+  await page.selectOption('[name=naturezaObjeto]', 'Serviço');
   await page.waitForSelector('a.logo-externo[href="https://suite.ce.gov.br/"] img');
   if (await page.inputValue('[name=responsavelTecnico]') !== 'Daniel Boyadijan') throw new Error('Responsável técnico padrão ausente');
   await foto('0-novo-processo');
@@ -151,7 +152,7 @@ function montarHtml() {
   const p2 = ok('criarProcesso', { titulo: 'Sustentação SGS 2027', objeto: 'Sustentação e evolução do SGS' });
   const aberta = (cod) => ok('detalharProcesso', p2.id).tarefas.find((t) => t.etapaCodigo === cod && t.status === 'ABERTA');
   let t2 = aberta('ABRIR_SUITE');
-  ok('salvarCampos', t2.id, { numeroSuite: '55555/2026', dataAberturaSuite: '2026-11-10' });
+  ok('salvarCampos', t2.id, { numeroSuite: '55555/2026', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   ok('concluirTarefa', t2.id, '');
   t2 = aberta('DFD');
   ok('salvarCampos', t2.id, { unidadeDemandante: 'CESOP', grauPrioridade: 'Alta', quantidadeDFD: 12000, unidadeMedidaDFD: 'UST (Unidade de Serviço Técnico)',
@@ -192,9 +193,14 @@ function montarHtml() {
   const textos = { etpPrevisaoPca: 'Item 12 do PCA 2026.', etpRequisitos: 'Equipe com experiência em Java.', etpQuantidades: '12.000 UST/ano.',
     etpLevantamentoMercado: 'Foram avaliadas fábrica de software e alocação.', etpEstimativaValor: 'Média das propostas recebidas.',
     etpSolucao: 'Fábrica de software por UST.', etpParcelamento: 'Solução única, não parcelada.', etpResultados: 'Continuidade do SGS.',
-    etpProvidencias: 'Designação de fiscais.', etpCorrelatas: 'Hospedagem do SGS.', etpPosicionamento: 'A contratação é adequada.' };
+    etpProvidencias: 'Designação de fiscais.', etpCorrelatas: 'Hospedagem do SGS.', etpPosicionamento: 'A contratação é adequada.', formaSolucao: 'pregão eletrônico' };
   await page.click('[data-acao=expandirSecoes]');
   for (const [k, v] of Object.entries(textos)) await page.fill('[name=' + k + ']', v);
+  await page.selectOption('[name=fonteRecursosEtp]', 'Tesouro');
+  if (await page.isVisible('[name=produtoProfisco]')) throw new Error('Produto PROFISCO só aparece com BID');
+  await page.selectOption('[name=fonteRecursosEtp]', 'BID');
+  await page.waitForSelector('[name=produtoProfisco]', { state: 'visible' });
+  await page.selectOption('[name=fonteRecursosEtp]', 'Tesouro');
   // Colar do Word/Google Docs: formatação mantida (negrito, lista, tabela) e lixo do Word removido
   const colado = '<html><head><style>p{color:red}</style></head><body><b style="font-weight:normal" id="docs-internal-guid-1">' +
     '<p><span style="font-weight:700">Requisitos</span> da contratação:</p><ul><li><p>Equipe com <i>experiência</i> em Java;</p></li>' +

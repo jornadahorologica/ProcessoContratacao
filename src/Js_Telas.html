@@ -116,6 +116,9 @@ function vNovo() {
     '<label>Fluxo</label><select name="fluxoId">' + S.ctx.fluxos.map(function (f) { return '<option value="' + esc(f.id) + '">' + esc(f.nome) + '</option>'; }).join('') + '</select>' +
     '<label>Título <span class="obrig">*</span></label><input name="titulo" placeholder="Ex.: Novo contrato SGS">' +
     '<label>Objeto da contratação <span class="obrig">*</span></label><textarea name="objeto"></textarea>' +
+    '<label>Natureza do objeto <span class="obrig">*</span></label><select name="naturezaObjeto"><option value="">Selecione…</option>' +
+    '<option value="Serviço">Serviço — os documentos falam em “contratação” (ex.: desenvolvimento de sistemas, suporte)</option>' +
+    '<option value="Bem">Bem — os documentos falam em “aquisição” (ex.: microcomputadores, mobiliário, eletrônicos)</option></select>' +
     '<label>Setor demandante</label><input name="setorDemandante">' +
     '<div class="linha"><div><label>NUP (Número do Processo no SUITE)</label><input name="numeroSuite" placeholder="Se já houver"></div>' +
     '<div style="flex:0 0 240px"><label>Data de abertura no SUITE</label><input type="date" name="dataAberturaSuite"></div></div>' +

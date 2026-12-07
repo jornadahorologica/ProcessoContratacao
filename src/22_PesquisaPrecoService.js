@@ -9,10 +9,12 @@
  * Regras do mapa:
  *  - as cotações são agrupadas por ITEM (nome sem diferença de maiúsculas e
  *    espaços); todas as cotações de um item têm a mesma unidade e quantidade;
- *  - preços com variação maior que LIMITE_DESVIO_MAPA (padrão 25%) em relação
- *    à mediana são sinalizados como destoantes; descartar um preço exige
- *    justificativa (fica registrada na planilha e no histórico);
- *  - o mapa é gerado como PLANILHA (Google Sheets) com as abas "Mapa" e "Cotações";
+ *  - preços com variação maior que LIMITE_DESVIO_MAPA (padrão 40%) em relação
+ *    à média são destacados em vermelho (continuam no cálculo); descartar um
+ *    preço exige justificativa (fica registrada no mapa e no histórico);
+ *  - com o modelo "Template Mapa Comparativo (sistema)" na pasta Templates, o mapa
+ *    é um Google Docs (tabela item × fornecedor); sem modelo, uma PLANILHA com as
+ *    abas "Mapa" e "Cotações";
  *  - o total do mapa é o valor estimado do processo (também na contratação
  *    direta com a ETICE: valor = média das cotações).
  */
@@ -164,14 +166,19 @@ var PesquisaPrecoService = {
     Historico.registrar(c.processoId, '', 'COTACAO_REMOVIDA', c.item + ' — ' + c.fornecedor);
   },
 
+  /** Variação máxima em relação à média antes de destacar o preço (padrão 40%). */
+  limiteDesvio: function () {
+    return Number(Utils.prop(APP.PROP.LIMITE_DESVIO_MAPA)) || 0.4;
+  },
+
   /**
-   * Estatísticas por item. Valores fora de ±limite em relação à mediana são
-   * sinalizados como "destoantes" para análise crítica (não são descartados
-   * automaticamente: o analista decide e justifica).
+   * Estatísticas por item. Valores com variação acima de ±limite em relação à
+   * média são sinalizados como "destoantes" (destacados em vermelho) para
+   * análise crítica: não são descartados automaticamente, o analista decide e justifica.
    */
   calcularMapa: function (processoId, metodo) {
     metodo = this.METODOS[metodo] ? metodo : 'MEDIA'; // padrão: média das propostas
-    var limite = Number(Utils.prop(APP.PROP.LIMITE_DESVIO_MAPA)) || 0.25;
+    var limite = this.limiteDesvio();
     var self = this;
     var grupos = Utils.agrupar(this.listar(processoId), function (c) { return self.chaveItem(c.item); });
     var itens = Object.keys(grupos).sort().map(function (chave) {
@@ -203,7 +210,7 @@ var PesquisaPrecoService = {
           return {
             id: c.id, fornecedor: c.fornecedor, fonte: c.fonte, valorUnitario: c.valorUnitario, cnpj: c.cnpj,
             considerado: c.considerado, motivoDescarte: c.motivoDescarte || '', dataCotacao: c.dataCotacao, referencia: c.referencia,
-            destoante: mediana > 0 && Math.abs(c.valorUnitario - mediana) / mediana > limite
+            destoante: media > 0 && Math.abs(c.valorUnitario - media) / media > limite
           };
         })
       };
@@ -221,26 +228,37 @@ var PesquisaPrecoService = {
     var proc = repo('Processos').obterOuFalhar(processoId);
     var mapa = this.calcularMapa(processoId, metodo);
     if (!mapa.itens.length) throw Utils.erro('Não há cotações registradas.');
+    var tarefa = tarefaId ? repo('Tarefas').obter(tarefaId) : null;
+    var etapa = tarefa ? tarefa.etapaCodigo : '';
+    var tipo = ConfigService.tipoDocumento('MAPA_PRECOS');
+    if (tipo && Modelos.localizar(tipo)) {
+      // Modelo em Google Docs: o método escolhido vale para o documento
+      Variaveis.definir(proc.id, 'metodoEstimativa', mapa.metodo, etapa);
+      var doc = DocumentoService.gerar(proc.id, 'MAPA_PRECOS', tarefaId);
+      return this._registrarTotal(proc, mapa, etapa, tarefaId, doc);
+    }
     var versao = DocumentoService._proximaVersao(proc.id, 'MAPA_PRECOS');
     var nome = 'Mapa Comparativo de Preços - ' + proc.numero + (versao > 1 ? ' (v' + versao + ')' : '');
     var ss = SpreadsheetApp.create(nome);
     this._escreverPlanilha(ss, proc, mapa);
     DriveService.mover(ss.getId(), DriveService.pastaDoTipo(proc, 'MAPA_PRECOS'));
 
-    var tarefa = tarefaId ? repo('Tarefas').obter(tarefaId) : null;
     var reg = repo('Documentos').inserir({
-      processoId: proc.id, tarefaId: tarefaId || '', etapaCodigo: tarefa ? tarefa.etapaCodigo : '',
+      processoId: proc.id, tarefaId: tarefaId || '', etapaCodigo: etapa,
       tipoCodigo: 'MAPA_PRECOS', nome: nome, fileId: ss.getId(), url: ss.getUrl(),
       mimeType: this.MIME_PLANILHA, origem: 'GERADO', status: 'RASCUNHO', versao: versao,
       criadoEm: Utils.agora(), criadoPor: Auth.email()
     });
+    return this._registrarTotal(proc, mapa, etapa, tarefaId, reg);
+  },
+
+  /** O valor estimado do processo passa a ser o total do mapa (média das cotações), inclusive na contratação direta. */
+  _registrarTotal: function (proc, mapa, etapa, tarefaId, reg) {
     var total = Math.round(mapa.total * 100) / 100;
-    var etapa = tarefa ? tarefa.etapaCodigo : '';
     Variaveis.definir(proc.id, 'metodoEstimativa', mapa.metodo, etapa);
     Variaveis.definir(proc.id, 'valorMapa', total, etapa);
-    // O valor estimado do processo é o do mapa (média das cotações), inclusive na contratação direta
     repo('Processos').atualizar(proc.id, { valorEstimado: total, atualizadoEm: Utils.agora() });
-    Historico.registrar(proc.id, tarefaId, 'MAPA_GERADO', nome + ' — total ' + Campos.brl(total));
+    Historico.registrar(proc.id, tarefaId, 'MAPA_GERADO', reg.nome + ' — total ' + Campos.brl(total));
     return reg;
   },
 
@@ -255,7 +273,7 @@ var PesquisaPrecoService = {
       ['MAPA COMPARATIVO DE PREÇOS'],
       ['Processo ' + proc.numero + (proc.numeroSuite ? ' — SUITE ' + proc.numeroSuite : '') + ' — ' + proc.titulo],
       ['Método de estimativa: ' + mapa.metodoNome + '. Preços com variação acima de ' + limitePct +
-        '% da mediana estão destacados; preços descartados não entram no cálculo (ver aba "Cotações").'],
+        '% da média estão destacados em vermelho. Preços descartados não entram no cálculo (ver aba "Cotações").'],
       ['']
     ];
     linhas.forEach(function (l, i) { abaMapa.getRange(i + 1, 1, 1, 1).setValues([l]); });

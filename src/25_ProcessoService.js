@@ -6,6 +6,7 @@ var ProcessoService = {
   criar: function (d) {
     if (Utils.vazio(d.titulo)) throw Utils.erro('Informe o título do processo.');
     if (Utils.vazio(d.objeto)) throw Utils.erro('Informe o objeto da contratação.');
+    if (!Utils.vazio(d.naturezaObjeto) && ['Serviço', 'Bem'].indexOf(d.naturezaObjeto) < 0) throw Utils.erro('Natureza do objeto inválida.');
     var fluxoId = d.fluxoId || (ConfigService.fluxos()[0] || {}).id;
     ConfigService.fluxo(fluxoId);
     var u = Auth.usuario();
@@ -41,6 +42,7 @@ var ProcessoService = {
     Historico.registrar(proc.id, '', 'PROCESSO_CRIADO', proc.numero + ' — ' + proc.titulo);
     if (d.numeroSuite) Variaveis.definir(proc.id, 'numeroSuite', d.numeroSuite, 'ABRIR_SUITE');
     if (d.dataAberturaSuite) Variaveis.definir(proc.id, 'dataAberturaSuite', d.dataAberturaSuite, 'ABRIR_SUITE');
+    if (d.naturezaObjeto) Variaveis.definir(proc.id, 'naturezaObjeto', d.naturezaObjeto, 'ABRIR_SUITE');
     Workflow.iniciar(proc);
     // NUP e data já informados: a etapa "Abrir processo SUITE" é concluída automaticamente
     if (d.numeroSuite && d.dataAberturaSuite) {

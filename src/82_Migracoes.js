@@ -674,6 +674,75 @@ var Migracoes = {
           descricao: 'Processo encaminhado à CECOC pelo SUITE', obrigatorio: true, ordem: 1
         });
       }
+    },
+    {
+      versao: 13,
+      descricao: 'Modelos de documentos (pasta Templates): natureza do objeto (contratação/aquisição), fonte de recursos e ' +
+        'produto PROFISCO no ETP, forma da solução (item 13) e nomes completos dos signatários',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        // Natureza do objeto: os documentos escrevem "contratação" (serviço) ou "aquisição" (bem)
+        M.upsert('cfg_Campos', {
+          id: F + '.ABRIR_SUITE.NATUREZA', fluxoId: F, etapaCodigo: 'ABRIR_SUITE', chave: 'naturezaObjeto',
+          rotulo: 'Natureza do objeto', tipo: 'selecao', obrigatorio: true, opcoes: 'Serviço;Bem',
+          ajuda: 'Serviço (ex.: desenvolvimento de sistemas, suporte): os documentos falam em "contratação". ' +
+            'Bem (ex.: microcomputadores, mobiliário, eletrônicos): "aquisição".',
+          valorPadrao: '', linha: '', secao: '', condicao: '', ordem: 3
+        });
+
+        // ETP, item 9: com recursos do BID, o texto do PROFISCO III (produto e subproduto)
+        M.upsert('cfg_Campos', {
+          id: F + '.ETP.FONTE', fluxoId: F, etapaCodigo: 'ETP', chave: 'fonteRecursosEtp', rotulo: 'Fonte dos recursos',
+          tipo: 'selecao', obrigatorio: true, opcoes: 'Tesouro;BID;BID e Tesouro',
+          ajuda: 'Com BID, o item 9 do ETP traz o produto e o subproduto do PROFISCO III.',
+          valorPadrao: '', secao: 'etpPrevisaoPca', condicao: '', ordem: 410.1
+        });
+        var BID = 'fonteRecursosEtp == BID || fonteRecursosEtp == BID e Tesouro';
+        M.upsert('cfg_Campos', {
+          id: F + '.ETP.PRODUTO', fluxoId: F, etapaCodigo: 'ETP', chave: 'produtoProfisco', rotulo: 'Produto do PROFISCO III',
+          tipo: 'texto', obrigatorio: true, opcoes: '',
+          ajuda: 'Ex.: Produto P1.2 - Modelo de Gestão de Pessoas Sustentável e Inclusivo para a Nova Era Fiscal implementado do ' +
+            'Projeto de Modernização da Gestão Fiscal do Estado do Ceará (PROFISCO III – CE)',
+          valorPadrao: '', linha: '', secao: 'etpPrevisaoPca', condicao: BID, ordem: 410.2
+        });
+        M.upsert('cfg_Campos', {
+          id: F + '.ETP.SUBPRODUTO', fluxoId: F, etapaCodigo: 'ETP', chave: 'subprodutoProfisco', rotulo: 'Subproduto do PROFISCO III',
+          tipo: 'texto', obrigatorio: true, opcoes: '',
+          ajuda: 'Ex.: Subproduto 1.2.1 – Redesenho do modelo de estratégia de gestão de pessoas alinhada à Reforma Tributária implementado',
+          valorPadrao: '', linha: '', secao: 'etpPrevisaoPca', condicao: BID, ordem: 410.3
+        });
+        M.ajustarCampo(F, 'ETP', 'etpPrevisaoPca', {
+          obrigatorio: false,
+          ajuda: 'Com BID, o texto do PROFISCO (produto e subproduto) já entra no documento: use este campo só para complementar.'
+        });
+
+        // ETP, item 13: texto padrão no modelo; aqui só a forma da solução e um complemento opcional
+        M.upsert('cfg_Campos', {
+          id: F + '.ETP.FORMA', fluxoId: F, etapaCodigo: 'ETP', chave: 'formaSolucao', rotulo: 'Forma da solução',
+          tipo: 'texto', obrigatorio: true, opcoes: '',
+          ajuda: 'Completa a frase "A solução proposta, materializada por meio da ..." do item 13. ' +
+            'Ex.: adesão à Chamada de Oportunidade nº 01/2024 – Lote 01, Item 01',
+          valorPadrao: '', linha: '', secao: 'etpPosicionamento', condicao: '', ordem: 416.1
+        });
+        M.ajustarCampo(F, 'ETP', 'etpPosicionamento', {
+          obrigatorio: false,
+          ajuda: 'O texto padrão do item 13 (viabilidade, forma da solução e, com BID, a GN-2349-15) já está no modelo do ETP. ' +
+            'Use este campo só para complementar.'
+        });
+
+        // Signatários com o nome completo (só onde ainda está o nome padrão)
+        var NOMES = {
+          'thiago': ['Thiago Barcelos dos Santos', 'Coordenador da COTIC'],
+          'secretário(a)': ['Guilherme França Moraes', 'Secretário Executivo de Planejamento e Gestão Interna']
+        };
+        repo('cfg_Assinaturas').filtrar(function () { return true; }).forEach(function (a) {
+          var n = NOMES[String(a.signatario).trim().toLowerCase()];
+          if (n) repo('cfg_Assinaturas').atualizar(a.id, { signatario: n[0], cargo: n[1] });
+          else if (a.signatario === '{{responsavelTecnico}}' && a.cargo === 'Responsável Técnico – CESOP') {
+            repo('cfg_Assinaturas').atualizar(a.id, { cargo: 'Responsável Técnico e Orientador da CESOP' });
+          }
+        });
+      }
     }
   ]
 };

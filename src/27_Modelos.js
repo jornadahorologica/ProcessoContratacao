@@ -1,0 +1,376 @@
+/**
+ * Modelos (templates) de documentos em Google Docs.
+ *
+ * Onde ficam: na pasta "Templates" dentro da pasta raiz do sistema (a mesma
+ * da planilha). O sistema usa só os arquivos com "(sistema)" no nome — os
+ * modelos coloridos de referência ficam intocados. O tipo de documento é
+ * reconhecido pelo nome: "Template ETP (sistema)", "Template DFD (sistema)",
+ * "Template Mapa Comparativo (sistema)"... (código ou nome do tipo em
+ * cfg_DocumentosTipo). Um modeloId informado em cfg_DocumentosTipo tem prioridade.
+ *
+ * Marcadores no modelo:
+ *   {{chave}}                 valor do campo/variável (texto puro), ex.: {{numeroSuite}}
+ *   {{chave|filtro}}          filtros: milhar (3.230), numero (1.297,00), moeda (R$ 1.297,00),
+ *                             extenso (valor em reais por extenso), sigla, maiusculas,
+ *                             minusculas, capitalizar e troca de valores (SIM=x,NAO=y)
+ *   {{chave}} sozinho num parágrafo, sendo campo com formatação (seções do ETP...):
+ *                             o texto entra com negrito, listas e tabelas; vazio, o parágrafo some
+ *   {{SE condição}} no início do parágrafo: o parágrafo só fica se a condição for verdadeira
+ *                             (mesma sintaxe das transições, ex.: {{SE bid == SIM}})
+ *   linha de tabela com {{item.campo}}: repetida para cada item da pesquisa de preços
+ *                             (item.n, item.codigo, item.descricao, item.unidade, item.quantidade,
+ *                             item.valorUnitario, item.valorTotal)
+ *   {{TABELA_MAPA}} sozinho num parágrafo: tabela do mapa comparativo (item × fornecedor)
+ * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao,
+ * limiteMapa (40) e metodoEstimativaNome.
+ */
+var Modelos = {
+  SUFIXO: '(sistema)',
+  PASTA: /^templates?$/i,
+  MIME_DOC: 'application/vnd.google-apps.document',
+  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'limiteMapa', 'metodoEstimativaNome', 'TABELA_MAPA'],
+  CAMPOS_ITEM: ['n', 'codigo', 'descricao', 'unidade', 'quantidade', 'valorUnitario', 'valorTotal'],
+
+  // ------------------------------------------------------------ localizar
+
+  /** Pasta "Templates" dentro da pasta raiz (ou null). */
+  pasta: function () {
+    var it = DriveService.raiz().getFolders();
+    while (it.hasNext()) {
+      var p = it.next();
+      if (this.PASTA.test(String(p.getName()).trim())) return p;
+    }
+    return null;
+  },
+
+  /** Modelos "(sistema)" da pasta Templates: [{id, nome}]. */
+  arquivos: function () {
+    var pasta = this.pasta();
+    if (!pasta) return [];
+    var r = [];
+    var it = pasta.getFiles();
+    while (it.hasNext()) {
+      var f = it.next();
+      if (f.getMimeType() === this.MIME_DOC && String(f.getName()).toLowerCase().indexOf(this.SUFIXO) >= 0) {
+        r.push({ id: f.getId(), nome: f.getName() });
+      }
+    }
+    return r;
+  },
+
+  _norm: function (s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/\(sistema\)/g, ' ').replace(/\b(modelo|template)\b/g, ' ').replace(/[_\-–—]/g, ' ')
+      .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  },
+
+  /** Nomes pelos quais um tipo é reconhecido: código, nome e sigla (antes do " - "). */
+  _chaves: function (tipo) {
+    var self = this;
+    return [tipo.codigo, tipo.nome, String(tipo.nome || '').split(' - ')[0]]
+      .map(function (x) { return self._norm(x); }).filter(String);
+  },
+
+  /**
+   * Modelo do tipo de documento: {id, nome} ou null. Nome igual ao código/nome
+   * do tipo; ou o início do nome do tipo (ex.: "Mapa Comparativo" →
+   * "Mapa comparativo de preços"), desde que só um tipo combine.
+   */
+  localizar: function (tipo, arquivos) {
+    if (tipo.modeloId) return { id: tipo.modeloId, nome: '(modeloId em cfg_DocumentosTipo)' };
+    arquivos = arquivos || this.arquivos();
+    var self = this;
+    var tipos = ConfigService.tiposDocumento();
+    var achado = null;
+    arquivos.forEach(function (a) {
+      if (achado) return;
+      var n = self._norm(a.nome);
+      if (!n) return;
+      if (self._chaves(tipo).indexOf(n) >= 0) { achado = a; return; }
+      var combina = function (t) { return self._chaves(t).some(function (k) { return n.length >= 3 && k.indexOf(n + ' ') === 0; }); };
+      var exatos = tipos.filter(function (t) { return self._chaves(t).indexOf(n) >= 0; });
+      if (!exatos.length && combina(tipo) && tipos.filter(combina).length === 1) achado = a;
+    });
+    return achado;
+  },
+
+  // ------------------------------------------------------------ dados
+
+  /** Contexto de preenchimento de um processo. */
+  contexto: function (proc) {
+    var vars = Variaveis.mapa(proc.id);
+    var dados = DocumentoService.dadosSubstituicao(proc);
+    var campos = {};
+    (ConfigService.carregar().cfg_Campos || []).forEach(function (c) { if (c.fluxoId === proc.fluxoId) campos[c.chave] = c; });
+    var termo = String(vars.naturezaObjeto || '').trim().toUpperCase() === 'BEM' ? 'aquisição' : 'contratação';
+    var objeto = String(proc.objeto || '').trim();
+    var minuscula = function (t) { return t.length > 1 && t[1] === t[1].toLowerCase() ? t[0].toLowerCase() + t.slice(1) : t; };
+    dados.dataExtenso = Utils.dataExtenso();
+    dados.termoContratacao = termo;
+    dados.objetoContratacao = !objeto ? termo
+      : /^(contrata[çc][ãa]o|aquisi[çc][ãa]o)\b/i.test(objeto) ? minuscula(objeto) : termo + ' de ' + minuscula(objeto);
+    dados.limiteMapa = String(Math.round(PesquisaPrecoService.limiteDesvio() * 100));
+    var metodo = PesquisaPrecoService.METODOS[vars.metodoEstimativa] ? vars.metodoEstimativa : 'MEDIA';
+    dados.metodoEstimativaNome = PesquisaPrecoService.METODOS[metodo];
+    var cache = {};
+    return {
+      proc: proc, vars: vars, dados: dados, campos: campos,
+      mapa: function () { return cache.m || (cache.m = PesquisaPrecoService.calcularMapa(proc.id, metodo)); },
+      itens: function () { return cache.i || (cache.i = Modelos._itens(this, proc, vars)); }
+    };
+  },
+
+  /** Itens da contratação: os da pesquisa de preços; sem cotações, o item do DFD. */
+  _itens: function (ctx, proc, vars) {
+    var refs = {};
+    var cat = vars.itensCatalogo;
+    try { cat = typeof cat === 'string' ? JSON.parse(cat) : cat; } catch (e) { cat = []; }
+    (cat || []).forEach(function (l) { if (l && l.codigo) refs[String(l.codigo).trim().toUpperCase()] = l.referencia || ''; });
+    var itens = ctx.mapa().itens.filter(function (i) { return i.n; }).map(function (i, k) {
+      return { n: k + 1, codigo: i.item, descricao: i.descricao || refs[String(i.item).trim().toUpperCase()] || i.item,
+        unidade: i.unidade || '', quantidade: i.quantidade, valorUnitario: i.valorUnitarioEstimado, valorTotal: i.valorTotalEstimado };
+    });
+    if (itens.length) return itens;
+    var q = Number(vars.quantidadeDFD) || 0;
+    var total = Number(vars.valorEstimadoEtp);
+    return [{ n: 1, codigo: '', descricao: proc.objeto || '', unidade: String(vars.unidadeMedidaDFD || '').split(' (')[0],
+      quantidade: q || '', valorUnitario: q && !isNaN(total) ? total / q : '', valorTotal: isNaN(total) ? '' : total }];
+  },
+
+  /** Marcador conhecido? (campos do fluxo, dados do processo e extras) */
+  _conhecido: function (chave, ctx, item) {
+    if (/^item\./.test(chave)) return !!item && this.CAMPOS_ITEM.indexOf(chave.slice(5)) >= 0;
+    return ctx.dados.hasOwnProperty(chave) || ctx.campos.hasOwnProperty(chave) || this.EXTRAS.indexOf(chave) >= 0 ||
+      ctx.vars.hasOwnProperty(chave) || ctx.proc.hasOwnProperty(chave);
+  },
+
+  /** Valor de "{{chave|filtro}}" (null se o marcador não é reconhecido). */
+  valor: function (expr, ctx, item) {
+    var p = String(expr).split('|');
+    var chave = p[0].trim();
+    var filtro = p.slice(1).join('|').trim();
+    if (!this._conhecido(chave, ctx, item)) return null;
+    var bruto = /^item\./.test(chave) ? item[chave.slice(5)]
+      : (ctx.vars[chave] !== undefined && !Utils.vazio(ctx.vars[chave]) ? ctx.vars[chave] : ctx.proc[chave]);
+    var texto = /^item\./.test(chave) ? bruto : (ctx.dados.hasOwnProperty(chave) ? ctx.dados[chave] : bruto);
+    if (Utils.vazio(bruto) && Utils.vazio(texto)) return '';
+    var num = Number(bruto);
+    var v = TextoRico.ehHtml(texto) ? TextoRico.texto(texto) : String(texto === undefined || texto === null ? '' : texto);
+    if (!filtro) {
+      if (/^item\.(valor)/.test(chave) && !isNaN(num)) return Campos.brl(num);
+      if (/^item\.quantidade$/.test(chave) && !isNaN(num)) return num.toLocaleString('pt-BR');
+      return v;
+    }
+    switch (filtro) {
+      case 'milhar': return isNaN(num) ? v : num.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+      case 'numero': return isNaN(num) ? v : num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      case 'moeda': return isNaN(num) ? v : Campos.brl(num);
+      case 'extenso': return isNaN(num) ? v : Utils.extenso(num);
+      case 'sigla': return v.split(' (')[0].trim();
+      case 'maiusculas': return v.toUpperCase();
+      case 'minusculas': return v.toLowerCase();
+      case 'capitalizar': return v ? v[0].toUpperCase() + v.slice(1) : v;
+    }
+    if (filtro.indexOf('=') > 0) {
+      var troca = {};
+      filtro.split(',').forEach(function (par) {
+        var x = par.split('=');
+        if (x.length === 2) troca[x[0].trim().toUpperCase()] = x[1].trim();
+      });
+      var k = String(bruto).trim().toUpperCase();
+      return troca.hasOwnProperty(k) ? troca[k] : v;
+    }
+    return v;
+  },
+
+  // ------------------------------------------------------------ aplicar
+
+  /** Preenche o documento (cópia do modelo) com os dados do processo. */
+  aplicar: function (doc, proc) {
+    var ctx = this.contexto(proc);
+    var corpo = doc.getBody();
+    this._blocos(corpo, ctx);
+    var partes = [corpo];
+    if (doc.getHeader()) partes.push(doc.getHeader());
+    if (doc.getFooter()) partes.push(doc.getFooter());
+    var self = this;
+    partes.forEach(function (p) { self._inline(p, ctx, null); });
+    return ctx;
+  },
+
+  /** Condições, campos com formatação, tabela do mapa e linhas repetidas por item. */
+  _blocos: function (corpo, ctx) {
+    var T = DocumentApp.ElementType;
+    for (var i = corpo.getNumChildren() - 1; i >= 0; i--) {
+      var el = corpo.getChild(i);
+      var tipo = el.getType();
+      if (tipo === T.TABLE) { this._repetirLinhas(el.asTable(), ctx); continue; }
+      if (tipo !== T.PARAGRAPH && tipo !== T.LIST_ITEM) continue;
+      var texto = el.getText();
+      var se = texto.match(/^\s*\{\{\s*SE\s+([^{}]*)\}\}\s*/i);
+      if (se) {
+        if (!Condicao.avaliar(se[1], ctx.vars) || se[0].length === texto.length) { this._remover(el); continue; }
+        el.editAsText().deleteText(0, se[0].length - 1);
+        texto = el.getText();
+      }
+      var so = texto.trim().match(/^\{\{\s*([\w.]+)\s*\}\}$/);
+      if (!so) continue;
+      if (so[1] === 'TABELA_MAPA') { this._tabelaMapa(corpo, i, el, ctx); continue; }
+      var campo = ctx.campos[so[1]];
+      if (campo && TextoRico.campo(campo)) this._rico(corpo, i, el, campo, ctx);
+    }
+  },
+
+  /** Remove o elemento (o último parágrafo do documento não pode sair: fica vazio). */
+  _remover: function (el) {
+    try { el.removeFromParent(); } catch (e) { if (el.setText) el.setText(''); }
+  },
+
+  /** Estilo do parágrafo do marcador, aplicado ao texto que entra no lugar dele. */
+  _estilo: function (el) {
+    var t = el.editAsText();
+    return {
+      alinhamento: el.getAlignment ? el.getAlignment() : null,
+      fonte: t.getFontFamily ? t.getFontFamily(0) : null,
+      tamanho: t.getFontSize ? t.getFontSize(0) : null,
+      antes: el.getSpacingBefore ? el.getSpacingBefore() : null,
+      depois: el.getSpacingAfter ? el.getSpacingAfter() : null,
+      linhas: el.getLineSpacing ? el.getLineSpacing() : null
+    };
+  },
+
+  _aplicarEstilo: function (el, e, tabela) {
+    var t = el.editAsText();
+    if (e.fonte) t.setFontFamily(e.fonte);
+    if (e.tamanho) t.setFontSize(tabela ? Math.min(e.tamanho, 10) : e.tamanho);
+    if (tabela) return;
+    if (e.antes !== null && e.antes !== undefined && el.setSpacingBefore) el.setSpacingBefore(e.antes);
+    if (e.depois !== null && e.depois !== undefined && el.setSpacingAfter) el.setSpacingAfter(e.depois);
+    if (e.linhas && el.setLineSpacing) el.setLineSpacing(e.linhas);
+  },
+
+  /** Campo com formatação no lugar do parágrafo "{{chave}}". */
+  _rico: function (corpo, i, el, campo, ctx) {
+    var valor = Campos.naoSeAplica(campo, ctx.vars) ? TextoRico.deTexto(Campos.textoDocumento(campo, ctx.vars)) : ctx.vars[campo.chave];
+    if (TextoRico.vazio(valor)) { this._remover(el); return; }
+    var estilo = this._estilo(el);
+    var pos = i;
+    var destino = {
+      appendParagraph: function (t) { return corpo.insertParagraph(pos++, t); },
+      appendListItem: function (t) { return corpo.insertListItem(pos++, t); },
+      appendTable: function (l) { return corpo.insertTable(pos++, l); }
+    };
+    TextoRico.escrever(destino, valor, estilo.alinhamento);
+    for (var k = i; k < pos; k++) {
+      var novo = corpo.getChild(k);
+      this._aplicarEstilo(novo, estilo, novo.getType() === DocumentApp.ElementType.TABLE);
+    }
+    this._remover(el);
+  },
+
+  /** Linhas de tabela com {{item.*}}: uma por item. */
+  _repetirLinhas: function (tabela, ctx) {
+    for (var r = tabela.getNumRows() - 1; r >= 0; r--) {
+      var linha = tabela.getRow(r);
+      if (!/\{\{\s*item\./.test(linha.getText())) continue;
+      var itens = ctx.itens();
+      for (var k = itens.length - 1; k >= 0; k--) {
+        this._inline(tabela.insertTableRow(r + 1, linha.copy()), ctx, itens[k]);
+      }
+      tabela.removeRow(r);
+    }
+  },
+
+  /** Troca os marcadores {{...}} reconhecidos; os desconhecidos ficam visíveis. */
+  _inline: function (parte, ctx, item) {
+    var achados = {};
+    String(parte.getText()).replace(/\{\{([^{}]+)\}\}/g, function (m, expr) { achados[m] = expr; return m; });
+    var self = this;
+    Object.keys(achados).forEach(function (m) {
+      if (/^\s*SE\s/i.test(achados[m])) return;
+      var v = self.valor(achados[m], ctx, item);
+      if (v === null) return;
+      DocumentoService._trocarLiteral(parte, m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), v.replace(/\r?\n/g, ' '));
+    });
+  },
+
+  /** Tabela do mapa comparativo: item × fornecedor, média e valor global. */
+  _tabelaMapa: function (corpo, i, el, ctx) {
+    var mapa = ctx.mapa();
+    var itens = mapa.itens.filter(function (x) { return x.cotacoes.length; });
+    if (!itens.length) { el.setText('Nenhuma cotação registrada.'); return; }
+    var refs = {};
+    ctx.itens().forEach(function (x) { refs[x.codigo] = x.descricao; });
+    var fornecedores = [];
+    itens.forEach(function (x) {
+      x.cotacoes.forEach(function (c) { var f = c.fornecedor || 'Sem fornecedor'; if (fornecedores.indexOf(f) < 0) fornecedores.push(f); });
+    });
+    var brl = function (v) { return Campos.brl(v); };
+    var globais = fornecedores.map(function () { return 0; });
+    var cab = ['ITEM', 'Código Catálogo SEPLAG', 'DESCRIÇÃO', 'Und.', 'Qtde.', 'Valor Unitário (Média Aritmética)'].concat(fornecedores);
+    var marcas = []; // {r, c, tipo}
+    var linhas = itens.map(function (x, k) {
+      var precos = fornecedores.map(function () { return '—'; });
+      x.cotacoes.forEach(function (c) {
+        var j = fornecedores.indexOf(c.fornecedor || 'Sem fornecedor');
+        precos[j] = brl(c.valorUnitario);
+        globais[j] += c.valorUnitario * (x.quantidade || 1);
+        if (!c.considerado) marcas.push({ r: k + 1, c: 6 + j, tipo: 'descartado' });
+        else if (c.destoante) marcas.push({ r: k + 1, c: 6 + j, tipo: 'destoante' });
+      });
+      return [String(k + 1), x.item, x.descricao || refs[x.item] || '', x.unidade || '',
+        Number(x.quantidade).toLocaleString('pt-BR'), brl(x.valorUnitarioEstimado)].concat(precos);
+    });
+    var global = ['VALOR GLOBAL', '', '', '', '', brl(mapa.total)].concat(globais.map(brl));
+    var tabela = corpo.insertTable(i, [cab].concat(linhas, [global]));
+    var estilo = this._estilo(el);
+    this._aplicarEstilo(tabela, estilo, true);
+    tabela.getRow(0).editAsText().setBold(true);
+    tabela.getRow(linhas.length + 1).editAsText().setBold(true);
+    for (var c = 0; c < cab.length; c++) tabela.getCell(0, c).setBackgroundColor('#efefef');
+    marcas.forEach(function (m) {
+      var t = tabela.getCell(m.r, m.c).editAsText();
+      if (m.tipo === 'destoante') t.setForegroundColor('#cc0000').setBold(true);
+      else t.setForegroundColor('#808080').setStrikethrough(true);
+    });
+    var descartes = [];
+    itens.forEach(function (x) {
+      x.cotacoes.forEach(function (c) {
+        if (!c.considerado) descartes.push((c.fornecedor || 'Sem fornecedor') + ' – item ' + x.item + ': ' + (c.motivoDescarte || 'sem motivo'));
+      });
+    });
+    if (descartes.length) {
+      var p = corpo.insertParagraph(i + 1, 'Preços riscados foram descartados e não entram no cálculo: ' + descartes.join('; ') + '.');
+      this._aplicarEstilo(p, estilo, false);
+    }
+    this._remover(el);
+  },
+
+  // ------------------------------------------------------------ verificação
+
+  /** Marcadores de um modelo que o sistema não reconhece. */
+  desconhecidos: function (docId, fluxoId) {
+    var texto = [];
+    var doc = DocumentApp.openById(docId);
+    [doc.getBody(), doc.getHeader(), doc.getFooter()].forEach(function (p) { if (p) texto.push(p.getText()); });
+    var campos = {};
+    (ConfigService.carregar().cfg_Campos || []).forEach(function (c) { if (c.fluxoId === fluxoId) campos[c.chave] = true; });
+    var proc = ['numero', 'titulo', 'objeto', 'numeroSuite', 'setorDemandante', 'responsavelEmail', 'responsavelTecnico',
+      'valorEstimado', 'dataAtual'];
+    var self = this;
+    var r = [];
+    texto.join('\n').replace(/\{\{([^{}]+)\}\}/g, function (m, expr) {
+      var se = expr.match(/^\s*SE\s+(.*)$/i);
+      if (se) {
+        try { Condicao.avaliar(se[1], {}); } catch (e) { if (r.indexOf(m) < 0) r.push(m); }
+        return m;
+      }
+      var k = expr.split('|')[0].trim();
+      var ok = campos[k] || proc.indexOf(k) >= 0 || self.EXTRAS.indexOf(k) >= 0 ||
+        (/^item\./.test(k) && self.CAMPOS_ITEM.indexOf(k.slice(5)) >= 0);
+      if (!ok && r.indexOf(m) < 0) r.push(m);
+      return m;
+    });
+    return r;
+  }
+};

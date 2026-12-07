@@ -94,7 +94,7 @@ function camposEtp(extra) {
     contratadaEtice: 'NAO', valorEstimadoEtp: '1500', etpEstimativaValor: 'Média das propostas',
     etpSolucao: 'Solução', etpParcelamento: 'Não parcelada', etpResultados: 'Resultados', etpProvidencias: 'Nenhuma',
     etpCorrelatas: 'Nenhuma', etpImpactosAmbientais: 'Serviço de TI sem impacto ambiental relevante',
-    etpImpactosAmbientais_nsa: true, etpPosicionamento: 'Contratação adequada'
+    etpImpactosAmbientais_nsa: true, etpPosicionamento: 'Contratação adequada', fonteRecursosEtp: 'Tesouro', formaSolucao: 'pregão eletrônico'
   }, extra || {});
 }
 
@@ -112,7 +112,7 @@ function camposTr(extra) {
 /** Leva um processo novo até a abertura das tarefas paralelas. */
 function ateParalelo(env, titulo) {
   const p = env.ok('criarProcesso', { titulo, objeto: 'Serviços de TI' });
-  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '123/2026', dataAberturaSuite: '2026-11-10' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '123/2026', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'CESOP', descricaoNecessidade: 'x', grauPrioridade: 'Alta', quantidadeDFD: 1, unidadeMedidaDFD: 'Serviço' }, { gerar: true });
   concluirSimples(env, p.id, 'CONSULTA_ETICE', { resultadoConsultaEtice: 'Favorável' });
   concluirSimples(env, p.id, 'ETP', camposEtp(), { gerar: true });
@@ -212,7 +212,7 @@ teste('Pendências impedem concluir; campos e checklist liberam', () => {
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   const t = tarefaAberta(env, p.id, 'ABRIR_SUITE');
   assert.match(env.falha('concluirTarefa', t.id, ''), /Preencha o campo "NUP \(Número do Processo no SUITE\)"/);
-  env.ok('salvarCampos', t.id, { numeroSuite: '999/2026', dataAberturaSuite: '2026-11-10', campoNaoPermitido: 'x' });
+  env.ok('salvarCampos', t.id, { numeroSuite: '999/2026', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço', campoNaoPermitido: 'x' });
   const w = env.ok('abrirTarefa', t.id);
   assert.deepStrictEqual(w.pendencias, []);
   assert.strictEqual(w.valores.campoNaoPermitido, undefined, 'campos fora da etapa são ignorados');
@@ -240,7 +240,7 @@ teste('Solicitação externa (consulta ETICE): envio → aguardando retorno → 
   const env = carregar();
   env.ctx.setup();
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
-  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'CESOP', descricaoNecessidade: 'x', grauPrioridade: 'Alta', quantidadeDFD: 1, unidadeMedidaDFD: 'Serviço' });
   const t = tarefaAberta(env, p.id, 'CONSULTA_ETICE');
   env.ok('salvarCampos', t.id, { resultadoConsultaEtice: 'Favorável' });
@@ -346,7 +346,7 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
     ['Preencha o campo "Ordenador de despesa"']);
   assert.strictEqual(wPr.valores.tipoPreReserva, '01 – AQUISIÇÕES (BENS E SERVIÇOS)', 'aquisição já marcada');
   assert.ok(!wPr.campos.some((c) => c.chave === 'acaoOrcamentaria'), 'ação orçamentária = dotação');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago'], 'só a COTIC assina');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago Barcelos dos Santos'], 'só a COTIC assina');
   // Aditivo: exige o nº do contrato
   env.ok('salvarCampos', pr.id, { tipoPreReserva: '02 – ADITIVO DE VALOR DE CONTRATO', ordenadorDespesa: 'Secretário Executivo' });
   assert.match(env.falha('concluirTarefa', pr.id, ''), /Nº do contrato \(aditivo\)/);
@@ -403,7 +403,7 @@ teste('Tela única: operação devolve o processo e a etapa atualizados na mesma
   // Operação com "tela": resultado + tela na mesma resposta
   const chamar = (m, args, t) => JSON.parse(env.ctx.apiCall(m, args, t));
   env.novaExecucao();
-  let r = chamar('salvarCampos', [tela.tarefaId, { numeroSuite: '42/2026', dataAberturaSuite: '2026-11-10' }],
+  let r = chamar('salvarCampos', [tela.tarefaId, { numeroSuite: '42/2026', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Bem' }],
     { processoId: p.id, tarefaId: tela.tarefaId });
   assert.ok(r.ok, r.erro);
   assert.strictEqual(r.data.resultado, true);
@@ -426,7 +426,7 @@ teste('Desempenho: poucas chamadas à planilha por operação e abas com mais de
   const env = carregar();
   env.ctx.setup();
   const p = env.ok('criarProcesso', { titulo: 'Perf', objeto: 'O' });
-  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'C', descricaoNecessidade: 'x', grauPrioridade: 'Alta', quantidadeDFD: 1, unidadeMedidaDFD: 'Lote' });
   concluirSimples(env, p.id, 'CONSULTA_ETICE', { resultadoConsultaEtice: 'Favorável' });
   const t = tarefaAberta(env, p.id, 'ETP');
@@ -526,7 +526,7 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   const env = carregar();
   env.ctx.setup();
   const p = env.ok('criarProcesso', { titulo: 'ETP', objeto: 'Sustentação do SGS' });
-  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '777/2026', dataAberturaSuite: '2026-11-10' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '777/2026', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'CESOP', descricaoNecessidade: 'Necessidade vinda do DFD',
     quantidadeDFD: 1000, unidadeMedidaDFD: 'UST (Unidade de Serviço Técnico)', grauPrioridade: 'Alta' }, { gerar: true });
   concluirSimples(env, p.id, 'CONSULTA_ETICE', { resultadoConsultaEtice: 'Favorável' });
@@ -539,7 +539,9 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   assert.deepStrictEqual(JSON.parse(JSON.stringify(secoes.map((c) => c.chave))), ['etpNecessidade', 'etpRequisitos', 'etpLevantamentoMercado',
     'etpSolucao', 'etpQuantidades', 'etpEstimativaValor', 'etpParcelamento', 'etpCorrelatas', 'etpPrevisaoPca', 'etpResultados',
     'etpProvidencias', 'etpImpactosAmbientais', 'etpPosicionamento']);
-  assert.ok(secoes.every((c, i) => c.rotulo.startsWith((i + 1) + ') ') && c.obrigatorio), 'numeração 1) a 13) e todos obrigatórios');
+  assert.ok(secoes.every((c, i) => c.rotulo.startsWith((i + 1) + ') ')), 'numeração 1) a 13)');
+  // 9 e 13 têm texto padrão no modelo (PROFISCO / posicionamento): o campo vira complemento opcional
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(secoes.filter((c) => !c.obrigatorio).map((c) => c.chave))), ['etpPrevisaoPca', 'etpPosicionamento']);
   assert.strictEqual(secoes[8].rotulo, '9) DEMONSTRATIVO DA PREVISÃO DA CONTRATAÇÃO');
   assert.ok(secoes.every((c) => !/NSA/.test(c.opcoes)), 'sem "Não se aplica": todos obrigatórios');
   // Campos complementares dentro das seções
@@ -600,7 +602,7 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   const texto = env.estado.docs[doc.fileId].texto;
   ['ESTUDO TÉCNICO PRELIMINAR', '1) DESCRIÇÃO DA NECESSIDADE DA CONTRATAÇÃO', '13) POSICIONAMENTO CONCLUSIVO',
     'Valor estimado da contratação (R$): R$', 'Registrado no PCA?: Sim',
-    'Serviço de TI sem impacto ambiental relevante', 'R$', 'Daniel Boyadijan', 'Thiago', 'SECEX-PGI',
+    'Serviço de TI sem impacto ambiental relevante', 'R$', 'Daniel Boyadijan', 'Thiago Barcelos dos Santos', 'Secretário Executivo de Planejamento e Gestão Interna',
     'SUITE nº 777/2026'].forEach((trecho) => assert.ok(texto.includes(trecho), 'documento deveria conter: ' + trecho));
   assert.ok(texto.indexOf('1) DESCRIÇÃO') < texto.indexOf('2) DESCRIÇÃO DOS REQUISITOS'), 'ordem dos itens');
   assert.ok(texto.indexOf('6) ESTIMATIVA DO VALOR') < texto.indexOf('Valor estimado da contratação (R$):') &&
@@ -616,7 +618,7 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   assert.strictEqual(d2.status, 'EM_ASSINATURA');
   assert.ok(d2.pdfUrl, 'PDF gerado para o SUITE');
   const ass = det.assinaturas.filter((a) => a.documentoId === doc.id);
-  assert.deepStrictEqual(ass.map((a) => a.signatario), ['Daniel Boyadijan', 'Thiago', 'Secretário(a)']);
+  assert.deepStrictEqual(ass.map((a) => a.signatario), ['Daniel Boyadijan', 'Thiago Barcelos dos Santos', 'Guilherme França Moraes']);
   env.ok('registrarAssinatura', ass[0].id, '2026-11-13');
   env.ok('registrarAssinatura', ass[1].id, '2026-11-13');
   assert.strictEqual(env.ok('detalharProcesso', p.id).documentos.find((d) => d.id === doc.id).status, 'EM_ASSINATURA');
@@ -662,7 +664,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '12');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '13');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -685,14 +687,14 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 12);
+  assert.strictEqual(ctx.configuracao.versao, 13);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
-  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
   const w = env.ok('abrirTarefa', tarefaAberta(env, p.id, 'DFD').id);
   assert.deepStrictEqual(w.checklist.map((i) => i.descricao), ['Documento assinado pelo Secretário da unidade demandante']);
   assert.deepStrictEqual(w.campos.filter((c) => c.linha === 'DFD_QTD').map((c) => c.chave), ['quantidadeDFD', 'unidadeMedidaDFD']);
@@ -792,7 +794,7 @@ teste('Ajustes do PO: etapa 1 automática, acesso ao Drive, sugestões e textos 
   const env = carregar();
   env.ctx.setup();
   // Item 4: NUP + data na criação => etapa 1 concluída automaticamente
-  const p = env.ok('criarProcesso', { titulo: 'Auto', objeto: 'O', numeroSuite: '123/2026', dataAberturaSuite: '2026-11-20' });
+  const p = env.ok('criarProcesso', { titulo: 'Auto', objeto: 'O', numeroSuite: '123/2026', dataAberturaSuite: '2026-11-20', naturezaObjeto: 'Serviço' });
   assert.deepStrictEqual(ativas(env, p.id), ['DFD']);
   assert.ok(env.ok('detalharProcesso', p.id).tarefas.find((t) => t.etapaCodigo === 'ABRIR_SUITE').observacao.includes('automaticamente'));
   const p2 = env.ok('criarProcesso', { titulo: 'Sem data', objeto: 'O', numeroSuite: '124/2026' });
@@ -854,7 +856,7 @@ teste('Ajustes do PO 12–14: assinar no SUITE em um passo, mapa automático, ju
 
   // 13) Mapa: sem gerar nada antes — "Assinar no SUITE" gera a planilha; só o Thiago assina
   const tm = tarefaAberta(env, p.id, 'MAPA_PRECOS');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.MAPA_PRECOS.map((a) => a.signatario))), ['Thiago']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.MAPA_PRECOS.map((a) => a.signatario))), ['Thiago Barcelos dos Santos']);
   const m1 = env.ok('gerarMapa', p.id, 'MEDIA', tm.id); // prévia
   env.novaExecucao();
   assert.strictEqual(env.ok('abrirTarefa', tm.id).documentoDesatualizado, false);
@@ -889,7 +891,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.ctx.setup();
   // 1) DFD recebe o setor demandante e o objeto do "Novo processo" (editáveis)
   const p = env.ok('criarProcesso', { titulo: 'PO 10', objeto: 'Licenças de escritório', setorDemandante: 'SEPLAG',
-    numeroSuite: '55/2026', dataAberturaSuite: '2026-11-20' });
+    numeroSuite: '55/2026', dataAberturaSuite: '2026-11-20', naturezaObjeto: 'Serviço' });
   let v = env.ok('detalharProcesso', p.id).variaveis;
   assert.strictEqual(v.unidadeDemandante, 'SEPLAG');
   assert.strictEqual(txt(v.descricaoNecessidade), 'Licenças de escritório');
@@ -945,7 +947,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.novaExecucao();
   let item = env.ctx.Instrucao.verificar(env.ctx.repo('Processos').obter(p.id)).find((i) => i.codigo === 'DFD');
   assert.ok(item.exigido && !item.ok && item.assinatura);
-  assert.strictEqual(item.signatarios, 'Secretário(a)');
+  assert.strictEqual(item.signatarios, 'Guilherme França Moraes');
 
   // PDF anexado com assinatura parcial: fica em assinatura até registrar os demais
   const anexo = env.ok('anexarDocumento', p.id, 'DFD', '', arquivo('DFD assinado.pdf'), { data: '2026-11-26', ordens: [] });
@@ -1100,6 +1102,118 @@ teste('Pesquisa de preço por proposta: fornecedor uma vez e o preço de cada it
   assert.match(env.falha('salvarProposta', p.id, { fornecedor: 'B', itens: [
     { item: '67890', unidade: 'Turma', quantidade: 2, valorUnitario: 2800 }, { item: '12345', unidade: 'UST', quantidade: 500, valorUnitario: 140 }] }), /mesma quantidade/);
   assert.strictEqual(env.ok('calcularMapa', p.id, 'MEDIA').itens[1].n, 1, 'proposta recusada inteira');
+});
+
+teste('Templates (migração 13): pasta Templates, ETP/DFD/Mapa com marcadores, condições, itens, extenso e 40% da média', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  // Valor por extenso e data
+  assert.strictEqual(S.Utils.extenso(4189310), 'quatro milhões, cento e oitenta e nove mil, trezentos e dez reais');
+  assert.strictEqual(S.Utils.extenso(4000000), 'quatro milhões de reais');
+  assert.strictEqual(S.Utils.extenso(1001.5), 'mil e um reais e cinquenta centavos');
+  assert.strictEqual(S.Utils.extenso(100), 'cem reais');
+  assert.match(S.Utils.dataExtenso(new Date(2026, 9, 19, 12)), /^19 de outubro de 2026$/);
+
+  // Pasta Templates ao lado da planilha; só os arquivos "(sistema)" contam
+  const raiz = S.DriveService.raiz();
+  const pasta = raiz.createFolder('Templates');
+  const colocar = (nome, linhas) => { const d = env.estado.criarDoc(nome, linhas); S.DriveApp.getFileById(d.getId()).moveTo(pasta); return d; };
+  colocar('Modelo template ETP', ['ESTE NÃO DEVE SER USADO']);
+  colocar('Template ETP (sistema)', [
+    'ESTUDO TÉCNICO PRELIMINAR – ETP (Processo n°{{numeroSuite}})',
+    '1) DESCRIÇÃO DA NECESSIDADE DA CONTRATAÇÃO',
+    '{{etpNecessidade}}',
+    { tabela: [['Descrição do Item', 'Unidade', 'Valor Unitário R$', 'Qte da Unidade', 'Valor Global R$'],
+      ['{{item.descricao|maiusculas}}', '{{item.unidade}}', '{{item.valorUnitario|numero}}', '{{item.quantidade|milhar}}', '{{item.valorTotal|numero}}']] },
+    '{{termoContratacao|capitalizar}} estima um custo total de R$ {{valorEstimadoEtp|numero}} ({{valorEstimadoEtp|extenso}}).',
+    '9) DEMONSTRATIVO DA PREVISÃO DA CONTRATAÇÃO',
+    '{{SE fonteRecursosEtp == BID || fonteRecursosEtp == BID e Tesouro}}A presente demanda integra o {{produtoProfisco}}, especificamente o {{subprodutoProfisco}}.',
+    '{{etpPrevisaoPca}}',
+    '... necessidade da {{objetoContratacao}} para a SEFAZ/CE, por meio da {{formaSolucao}}, para mitigar os problemas que essa {{termoContratacao}} pretende sanar.',
+    '{{SE fonteRecursosEtp != Tesouro}}O projeto encontra-se em perfeita harmonia com a GN-2349-15-BID.',
+    'Fortaleza - CE, {{dataExtenso}}.',
+    'Marcador estranho: {{naoExiste}}'
+  ]);
+  colocar('Template Mapa Comparativo (sistema)', [
+    'MAPA COMPARATIVO DE PREÇOS (Processo n°{{numeroSuite}})', '{{TABELA_MAPA}}',
+    'Método de estimativa: {{metodoEstimativaNome}}. Preços com variação acima de {{limiteMapa}}% da média estão destacados em vermelho.'
+  ]);
+  colocar('Template Coisa Nenhuma (sistema)', ['x']);
+
+  // Diagnóstico (Administração): modelos encontrados e marcadores desconhecidos
+  const passos = env.ok('testarGeracaoDocumento');
+  assert.ok(passos.find((x) => /Pasta "Templates"/.test(x.passo)).detalhe.includes('3 modelo(s)'));
+  const pEtp = passos.find((x) => x.passo === 'Modelo de "ETP - Estudo Técnico Preliminar"');
+  assert.ok(!pEtp.ok && pEtp.detalhe.includes('{{naoExiste}}'), 'aponta o marcador desconhecido');
+  assert.ok(passos.find((x) => x.passo === 'Modelo de "Mapa comparativo de preços"').ok);
+  assert.ok(!passos.find((x) => /Coisa Nenhuma/.test(x.passo)).ok, 'template sem tipo correspondente');
+
+  // Processo: bem (aquisição), BID, duas cotações por item
+  const p = env.ok('criarProcesso', { titulo: 'Micros', objeto: 'Microcomputadores', naturezaObjeto: 'Bem',
+    numeroSuite: '19001.109446/2026-64', dataAberturaSuite: '2026-11-20' });
+  assert.deepStrictEqual(ativas(env, p.id), ['DFD'], 'natureza informada na criação: etapa 1 concluída sozinha');
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p.id, { etpNecessidade: '<p><strong>Parque</strong> obsoleto.</p><ul><li>Lentidão</li><li>Falhas</li></ul>',
+    fonteRecursosEtp: 'BID e Tesouro', produtoProfisco: 'Produto P1.2', subprodutoProfisco: 'Subproduto 1.2.1',
+    formaSolucao: 'adesão à Ata nº 5/2026', valorEstimadoEtp: '4189310', etpPrevisaoPca: '' }, 'ETP');
+  [['TRUE IT', 1380], ['Natal', 1590], ['4BEARS', 2500]].forEach(([f, v]) =>
+    env.ok('salvarCotacao', p.id, { item: '1519902', descricao: 'Microcomputador', unidade: 'Un', quantidade: 3230, fornecedor: f, valorUnitario: v, fonte: 'Marketplace' }));
+
+  // 40% da média: média 1.823,33 — 2.500 está 37% acima e 1.380, 24% abaixo: nenhum destaque
+  let mapa = env.ok('calcularMapa', p.id, 'MEDIA');
+  assert.strictEqual(mapa.limiteDesvio, 0.4);
+  assert.deepStrictEqual(mapa.itens[0].cotacoes.filter((c) => c.destoante).map((c) => c.fornecedor), []);
+  env.ok('salvarCotacao', p.id, { item: '1519902', unidade: 'Un', quantidade: 3230, fornecedor: 'Caro', valorUnitario: 4000, fonte: 'Marketplace' });
+  mapa = env.ok('calcularMapa', p.id, 'MEDIA'); // média 2367,50: 4000 está 69% acima; 1380 está 42% abaixo
+  assert.deepStrictEqual(mapa.itens[0].cotacoes.filter((c) => c.destoante).map((c) => c.fornecedor).sort(), ['Caro', 'TRUE IT']);
+
+  // ETP pelo template "(sistema)"
+  const dEtp = env.ok('gerarDocumento', p.id, 'ETP', '');
+  const etp = env.estado.docs[dEtp.fileId];
+  const pars = etp.paragrafos;
+  const textos = pars.filter((x) => x.tipo !== 'TABELA').map((x) => x.texto);
+  assert.strictEqual(textos[0], 'ESTUDO TÉCNICO PRELIMINAR – ETP (Processo n°19001.109446/2026-64)');
+  assert.ok(!etp.texto.includes('ESTE NÃO DEVE'), 'o modelo colorido de referência não é usado');
+  // Campo com formatação no lugar do marcador: negrito e lista, com o estilo do parágrafo do modelo
+  assert.ok(pars.some((x) => x.texto === 'Parque obsoleto.' && x.negritos && x.negritos[0] === 'Parque' && x.fonte === 'Arial'));
+  assert.deepStrictEqual(pars.filter((x) => x.lista).map((x) => x.texto), ['Lentidão', 'Falhas']);
+  // Linha da tabela repetida por item (da pesquisa de preços)
+  const tab = pars.find((x) => x.tipo === 'TABELA');
+  assert.strictEqual(tab.linhas.length, 2);
+  assert.deepStrictEqual(tab.linhas[1].map((c) => c.texto.replace(/\s/g, ' ')), ['MICROCOMPUTADOR', 'Un', '2.367,50', '3.230', '7.647.025,00']);
+  assert.ok(textos.includes('Aquisição estima um custo total de R$ 4.189.310,00 (quatro milhões, cento e oitenta e nove mil, trezentos e dez reais).'));
+  // Condições: com BID entram o PROFISCO e a GN-2349-15; o complemento vazio do item 9 some
+  assert.ok(textos.includes('A presente demanda integra o Produto P1.2, especificamente o Subproduto 1.2.1.'));
+  assert.ok(textos.includes('O projeto encontra-se em perfeita harmonia com a GN-2349-15-BID.'));
+  assert.ok(!textos.some((t) => /\{\{/.test(t) && !/naoExiste/.test(t)), 'todos os marcadores conhecidos foram trocados');
+  assert.ok(textos.includes('... necessidade da aquisição de microcomputadores para a SEFAZ/CE, por meio da adesão à Ata nº 5/2026, ' +
+    'para mitigar os problemas que essa aquisição pretende sanar.'));
+  assert.ok(textos.some((t) => /^Fortaleza - CE, \d{1,2} de [a-zç]+ de \d{4}\.$/.test(t)));
+  assert.ok(textos.includes('Marcador estranho: {{naoExiste}}'), 'desconhecido fica visível');
+
+  // Tesouro: sem os parágrafos do BID
+  env.novaExecucao();
+  S.Variaveis.definir(p.id, 'fonteRecursosEtp', 'Tesouro', 'ETP');
+  const t2 = env.estado.docs[env.ok('gerarDocumento', p.id, 'ETP', '').fileId].texto;
+  assert.ok(!/PROFISCO|Produto P1\.2|GN-2349/.test(t2));
+
+  // Mapa pelo template: Google Docs com a tabela item × fornecedor
+  const dm = env.ok('gerarMapa', p.id, 'MEDIA', '');
+  assert.strictEqual(dm.mimeType, 'application/vnd.google-apps.document');
+  const m = env.estado.docs[dm.fileId];
+  const tm = m.paragrafos.find((x) => x.tipo === 'TABELA');
+  const norm = (l) => JSON.parse(JSON.stringify(l.map((c) => c.texto.replace(/\s/g, ' '))));
+  assert.deepStrictEqual(norm(tm.linhas[0]), ['ITEM', 'Código Catálogo SEPLAG', 'DESCRIÇÃO', 'Und.', 'Qtde.', 'Valor Unitário (Média Aritmética)',
+    'TRUE IT', 'Natal', '4BEARS', 'Caro']);
+  assert.deepStrictEqual(norm(tm.linhas[1]), ['1', '1519902', 'Microcomputador', 'Un', '3.230', 'R$ 2.367,50', 'R$ 1.380,00', 'R$ 1.590,00',
+    'R$ 2.500,00', 'R$ 4.000,00']);
+  assert.deepStrictEqual(norm(tm.linhas[2]).slice(0, 6), ['VALOR GLOBAL', '', '', '', '', 'R$ 7.647.025,00']);
+  assert.strictEqual(tm.linhas[1][6].cor, '#cc0000', 'destoante em vermelho');
+  assert.strictEqual(tm.linhas[1][9].cor, '#cc0000');
+  assert.strictEqual(tm.linhas[1][7].cor, undefined);
+  assert.ok(m.texto.includes('Método de estimativa: Média. Preços com variação acima de 40% da média estão destacados em vermelho.'));
+  assert.strictEqual(env.ok('detalharProcesso', p.id).processo.valorEstimado, 7647025, 'valor do processo = total do mapa');
 });
 
 // ------------------------------------------------------------------ execução

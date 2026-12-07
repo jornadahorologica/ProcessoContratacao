@@ -113,8 +113,8 @@ function criarAmbiente(opcoes) {
       estado.arquivos[id] = a;
       const orig = estado.docs[this.id];
       if (orig) {
-        estado.docs[id] = new Documento(id, nome, orig.paragrafos.map((p) => Object.assign({}, p)),
-          orig.cabecalho ? orig.cabecalho.lista.map((p) => Object.assign({}, p)) : null);
+        const clonar = (l) => JSON.parse(JSON.stringify(l));
+        estado.docs[id] = new Documento(id, nome, clonar(orig.paragrafos), orig.cabecalho ? clonar(orig.cabecalho.lista) : null);
       }
       return a;
     }
@@ -129,7 +129,11 @@ function criarAmbiente(opcoes) {
     removeEditor(email) { (this.editores = this.editores || new Set()).delete(email); return this; }
     createFile(blob) { const id = novoId('f'); const a = new Arquivo(id, blob.nome, blob.mime, this.id); estado.arquivos[id] = a; return a; }
     filhas() { return Object.values(estado.pastas).filter((p) => p.pai === this.id); }
+    getFolders() { return iterador(this.filhas()); }
+    getFoldersByName(n) { return iterador(this.filhas().filter((p) => p.nome === n)); }
+    getFiles() { return iterador(Object.values(estado.arquivos).filter((a) => a.pai === this.id && !a.lixeira)); }
   }
+  const iterador = (l) => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
   estado.pastas = {};
   estado.docs = {};
   const DriveApp = {
@@ -162,34 +166,97 @@ function criarAmbiente(opcoes) {
         setItalic(a, f) { (d.italicos = d.italicos || []).push(d.texto.slice(a, f + 1)); return this; },
         setUnderline(a, f) { (d.sublinhados = d.sublinhados || []).push(d.texto.slice(a, f + 1)); return this; },
         deleteText(i, f) { d.texto = d.texto.slice(0, i) + d.texto.slice(f + 1); return this; },
-        insertText(i, t) { d.texto = d.texto.slice(0, i) + t + d.texto.slice(i); return this; }
+        insertText(i, t) { d.texto = d.texto.slice(0, i) + t + d.texto.slice(i); return this; },
+        getText() { return d.texto; },
+        getFontFamily() { return d.fonte || 'Arial'; },
+        getFontSize() { return d.tamanho || 11; },
+        setFontFamily(f) { d.fonte = f; return this; },
+        setFontSize(t) { d.tamanho = t; return this; },
+        setForegroundColor(c) { d.cor = c; return this; },
+        setStrikethrough(v) { d.riscado = v; return this; },
+        setBackgroundColor() { return this; }
       };
     }
     copy() { return new Paragrafo(null, Object.assign({}, this.d)); }
     getParent() { return this.corpo; }
+    getType() { return this.d.lista ? 'LIST_ITEM' : 'PARAGRAPH'; }
+    removeFromParent() {
+      const l = this.corpo.lista;
+      if (l.length === 1) throw new Error("Can't remove the last paragraph in a document section.");
+      l.splice(l.indexOf(this.d), 1);
+      return this;
+    }
+    getAlignment() { return this.d.alinhamento || null; }
+    getSpacingBefore() { return this.d.antes || null; }
+    getSpacingAfter() { return this.d.depois || null; }
+    getLineSpacing() { return this.d.entrelinhas || null; }
+    setSpacingBefore(v) { this.d.antes = v; return this; }
+    setSpacingAfter(v) { this.d.depois = v; return this; }
+    setLineSpacing(v) { this.d.entrelinhas = v; return this; }
+    setBackgroundColor(c) { this.d.fundo = c; return this; }
+  }
+  /** Tabela estruturada: { tipo: 'TABELA', linhas: [[{texto}, ...], ...] } */
+  const textoDe = (d) => (d.tipo === 'TABELA' ? d.linhas.map((l) => l.map((c) => c.texto).join(' | ')).join('\n') : d.texto);
+  const buscar = (celulas, padrao, criar) => {
+    const re = new RegExp(padrao);
+    for (const d of celulas) {
+      const m = re.exec(d.texto);
+      if (m) {
+        const p = criar(d);
+        return { getElement: () => p, getStartOffset: () => m.index, getEndOffsetInclusive: () => m.index + m[0].length - 1 };
+      }
+    }
+    return null;
+  };
+  class Linha {
+    constructor(celulas) { this.celulas = celulas; }
+    getText() { return this.celulas.map((c) => c.texto).join(' | '); }
+    getNumCells() { return this.celulas.length; }
+    getCell(j) { return new Paragrafo(null, this.celulas[j]); }
+    copy() { return new Linha(this.celulas.map((c) => Object.assign({}, c))); }
+    findText(padrao) { return buscar(this.celulas, padrao, (d) => new Paragrafo(null, d)); }
+    editAsText() { const cs = this.celulas; return { setBold(v) { cs.forEach((c) => { c.negrito = v; }); return this; }, setFontSize() { return this; }, setFontFamily() { return this; } }; }
+  }
+  class Tabela {
+    constructor(corpo, d) { this.corpo = corpo; this.d = d; }
+    getType() { return 'TABLE'; }
+    asTable() { return this; }
+    getText() { return textoDe(this.d); }
+    getNumRows() { return this.d.linhas.length; }
+    getRow(i) { return new Linha(this.d.linhas[i]); }
+    getCell(i, j) { return new Paragrafo(null, this.d.linhas[i][j]); }
+    insertTableRow(i, linha) { this.d.linhas.splice(i, 0, linha.celulas); return new Linha(linha.celulas); }
+    removeRow(i) { this.d.linhas.splice(i, 1); return this; }
+    removeFromParent() { const l = this.corpo.lista; l.splice(l.indexOf(this.d), 1); return this; }
+    editAsText() { return { setFontSize() { return this; }, setFontFamily() { return this; }, setBold() { return this; } }; }
   }
   class Corpo {
     constructor(lista) { this.lista = lista; }
     _p(d) { return new Paragrafo(this, d); }
     clear() { this.lista.splice(0, this.lista.length, { texto: '' }); return this; }
     getNumChildren() { return this.lista.length; }
-    getChild(i) { return this._p(this.lista[i]); }
-    getParagraphs() { return this.lista.map((d) => this._p(d)); }
+    getChild(i) { const d = this.lista[i]; return d.tipo === 'TABELA' ? new Tabela(this, d) : this._p(d); }
+    getParagraphs() { return this.lista.filter((d) => d.tipo !== 'TABELA').map((d) => this._p(d)); }
     getChildIndex(par) { return this.lista.indexOf(par.d); }
-    insertParagraph(i, par) { this.lista.splice(i, 0, par.d); return this._p(par.d); }
+    getText() { return this.lista.map(textoDe).join('\n'); }
+    insertParagraph(i, par) {
+      const d = typeof par === 'string' ? { texto: par } : par.d;
+      this.lista.splice(i, 0, d);
+      return this._p(d);
+    }
+    insertListItem(i, t) { const d = { texto: String(t), lista: true }; this.lista.splice(i, 0, d); return this._p(d); }
+    insertTable(i, linhas) {
+      const d = { tipo: 'TABELA', linhas: linhas.map((l) => l.map((t) => ({ texto: String(t) }))) };
+      this.lista.splice(i, 0, d);
+      return new Tabela(this, d);
+    }
     appendParagraph(t) { const d = { texto: String(t) }; this.lista.push(d); return this._p(d); }
     appendListItem(t) { const d = { texto: String(t), lista: true }; this.lista.push(d); return this._p(d); }
     appendTable(linhas) { linhas.forEach((l) => this.lista.push({ texto: l.join(' | '), tabela: true })); return {}; }
     findText(padrao) {
-      const re = new RegExp(padrao);
-      for (const d of this.lista) {
-        const m = re.exec(d.texto);
-        if (m) {
-          const p = this._p(d);
-          return { getElement: () => p, getStartOffset: () => m.index, getEndOffsetInclusive: () => m.index + m[0].length - 1 };
-        }
-      }
-      return null;
+      const textos = [];
+      this.lista.forEach((d) => { if (d.tipo === 'TABELA') d.linhas.forEach((l) => l.forEach((c) => textos.push(c))); else textos.push(d); });
+      return buscar(textos, padrao, (d) => this._p(d));
     }
   }
   class Documento {
@@ -198,7 +265,7 @@ function criarAmbiente(opcoes) {
       this.paragrafos = paragrafos || [{ texto: '' }];
       this.cabecalho = cabecalho ? new Corpo(cabecalho) : null;
     }
-    get texto() { return this.paragrafos.map((p) => p.texto).join('\n'); }
+    get texto() { return this.paragrafos.map(textoDe).join('\n'); }
     getId() { return this.id; }
     getBody() { return new Corpo(this.paragrafos); }
     getHeader() { return this.cabecalho; }
@@ -209,6 +276,7 @@ function criarAmbiente(opcoes) {
     ParagraphHeading: { TITLE: 'TITLE', HEADING1: 'H1', HEADING2: 'H2' },
     HorizontalAlignment: { LEFT: 'L', CENTER: 'C', RIGHT: 'R', JUSTIFY: 'J' },
     GlyphType: { BULLET: 'BULLET', NUMBER: 'NUMBER' },
+    ElementType: { PARAGRAPH: 'PARAGRAPH', LIST_ITEM: 'LIST_ITEM', TABLE: 'TABLE' },
     create(nome) {
       const id = novoId('f');
       estado.arquivos[id] = new Arquivo(id, nome, 'application/vnd.google-apps.document', null);
@@ -219,7 +287,7 @@ function criarAmbiente(opcoes) {
   /** Cria um Google Docs simulado (ex.: modelo timbrado ou modelo com marcadores). */
   estado.criarDoc = (nome, linhas, cabecalho) => {
     const d = DocumentApp.create(nome);
-    d.paragrafos = linhas.map((t) => ({ texto: t }));
+    d.paragrafos = linhas.map((t) => (t && t.tabela ? { tipo: 'TABELA', linhas: t.tabela.map((l) => l.map((x) => ({ texto: String(x) }))) } : { texto: t }));
     if (cabecalho) d.cabecalho = new Corpo(cabecalho.map((t) => ({ texto: t })));
     return d;
   };

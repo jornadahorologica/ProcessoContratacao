@@ -2,11 +2,9 @@
  * Documentos do processo: geração a partir de modelos Google Docs, anexos
  * e controle de status (RASCUNHO / FINAL).
  *
- * Modelos: crie um Google Docs com marcadores {{chave}} e informe o ID na
- * coluna "modeloId" de cfg_DocumentosTipo. Chaves disponíveis: campos do
- * processo (numero, titulo, objeto, numeroSuite, setorDemandante,
- * valorEstimado...), todas as variáveis preenchidas nas etapas e "dataAtual".
- * Sem modelo, é gerado um documento-base com os dados do processo.
+ * Modelos: Google Docs "Template <tipo> (sistema)" na pasta Templates (ou o
+ * ID na coluna "modeloId" de cfg_DocumentosTipo), com os marcadores descritos
+ * em 27_Modelos.js. Sem modelo, é gerado um documento-base com os dados do processo.
  */
 var DocumentoService = {
   STATUS: { RASCUNHO: 'RASCUNHO', EM_ASSINATURA: 'EM_ASSINATURA', FINAL: 'FINAL' },
@@ -61,12 +59,12 @@ var DocumentoService = {
     var pasta = DriveService.pastaDoTipo(proc, tipoCodigo);
     var versao = this._proximaVersao(proc.id, tipoCodigo);
     var nome = tipo.nome + ' - ' + proc.numero + (versao > 1 ? ' (v' + versao + ')' : '');
-    var dados = this.dadosSubstituicao(proc);
     var doc;
 
-    if (tipo.modeloId) {
-      doc = DocumentApp.openById(DriveApp.getFileById(tipo.modeloId).makeCopy(nome, pasta).getId());
-      this._substituirMarcadores(doc, dados);
+    var modelo = Modelos.localizar(tipo);
+    if (modelo) {
+      doc = DocumentApp.openById(DriveApp.getFileById(modelo.id).makeCopy(nome, pasta).getId());
+      Modelos.aplicar(doc, proc);
     } else {
       if (APP.MODELO_TIMBRADO_ID) {
         doc = DocumentApp.openById(DriveApp.getFileById(APP.MODELO_TIMBRADO_ID).makeCopy(nome, pasta).getId());
@@ -237,47 +235,34 @@ var DocumentoService = {
     } else {
       passos.push({ passo: 'Timbre (APP.MODELO_TIMBRADO_ID)', ok: true, detalhe: 'Não configurado: os documentos saem sem cabeçalho/rodapé.' });
     }
-    ConfigService.tiposDocumento().forEach(function (t) {
-      if (!t.modeloId) return;
-      passo('Modelo de "' + t.nome + '"', function () { return DriveApp.getFileById(t.modeloId).getName(); });
+    // Templates: pasta "Templates" ao lado da planilha, arquivos "(sistema)"
+    var arquivos = [];
+    passo('Pasta "Templates"', function () {
+      var p = Modelos.pasta();
+      if (!p) return 'Não encontrada na pasta raiz: os documentos são montados a partir dos campos das etapas.';
+      arquivos = Modelos.arquivos();
+      return p.getName() + ' — ' + arquivos.length + ' modelo(s) "(sistema)"';
     });
-    if (!ConfigService.tiposDocumento().some(function (t) { return t.modeloId; })) {
-      passos.push({ passo: 'Modelos (cfg_DocumentosTipo.modeloId)', ok: true,
-        detalhe: 'Nenhum modelo cadastrado: os documentos são montados a partir dos campos das etapas.' });
-    }
-    return passos;
-  },
-
-  /**
-   * Troca {{chave}} pelos valores. Um parágrafo que contém APENAS o marcador e
-   * cujo valor tem várias linhas vira vários parágrafos (mantendo o estilo).
-   */
-  _substituirMarcadores: function (doc, dados) {
-    var partes = [doc.getBody()];
-    if (doc.getHeader()) partes.push(doc.getHeader());
-    if (doc.getFooter()) partes.push(doc.getFooter());
-    partes.forEach(function (parte) {
-      parte.getParagraphs().forEach(function (par) {
-        var m = par.getText().trim().match(/^\{\{([\w.]+)\}\}$/);
-        if (!m || !dados.hasOwnProperty(m[1])) return;
-        var linhas = String(dados[m[1]]).split(/\r?\n/);
-        if (linhas.length < 2) return;
-        par.setText(linhas[0]);
-        var pai = par.getParent();
-        var idx = pai.getChildIndex(par);
-        for (var i = 1; i < linhas.length; i++) {
-          var copia = par.copy();
-          copia.setText(linhas[i]);
-          pai.insertParagraph(idx + i, copia);
-        }
+    var usados = {};
+    ConfigService.tiposDocumento().forEach(function (t) {
+      var m = null;
+      try { m = Modelos.localizar(t, arquivos); } catch (e) { m = null; }
+      if (!m) return;
+      usados[m.id] = true;
+      passo('Modelo de "' + t.nome + '"', function () {
+        var nome = DriveApp.getFileById(m.id).getName();
+        var faltam = Modelos.desconhecidos(m.id, (ConfigService.fluxos()[0] || {}).id);
+        if (faltam.length) throw new Error(nome + ' — marcadores não reconhecidos: ' + faltam.join(', '));
+        return nome;
       });
     });
-    var self = this;
-    Object.keys(dados).forEach(function (k) {
-      var padrao = '\\{\\{' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\}\\}';
-      var valor = String(dados[k]).replace(/\r?\n/g, ' ');
-      partes.forEach(function (p) { self._trocarLiteral(p, padrao, valor); });
+    arquivos.forEach(function (a) {
+      if (!usados[a.id]) {
+        passos.push({ passo: 'Template "' + a.nome + '"', ok: false,
+          detalhe: 'Não corresponde a nenhum tipo de documento: use o código ou o nome do tipo (ex.: "Template ETP (sistema)").' });
+      }
     });
+    return passos;
   },
 
   /** Substituição literal (replaceText interpretaria "$" no valor, ex.: "R$ 1.000,00"). */

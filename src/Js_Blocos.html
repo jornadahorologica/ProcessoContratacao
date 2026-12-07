@@ -419,9 +419,9 @@ function bMapa(w, ed) {
     '<select id="mapa-metodo" data-change="metodoMapa" style="width:auto">' + Object.keys(S.ctx.metodosMapa).map(function (k) {
       return '<option value="' + k + '"' + (k === m.metodo ? ' selected' : '') + '>' + esc(S.ctx.metodosMapa[k]) + '</option>';
     }).join('') + '</select>' +
-    (ed ? '<button class="btn peq" data-acao="gerarMapa">' + ic('grafico', 14) + 'Gerar planilha do mapa</button>' : '') + '</span></h3>';
+    (ed ? '<button class="btn peq" data-acao="gerarMapa">' + ic('grafico', 14) + 'Gerar mapa</button>' : '') + '</span></h3>';
   if (!m.itens.length) return h + '<div class="vazio">Nenhuma cotação registrada na etapa de pesquisa de preços.</div></div>';
-  h += '<p class="ajuda">Preços com variação maior que ' + Math.round(m.limiteDesvio * 100) + '% em relação à mediana aparecem em vermelho (⚠). ' +
+  h += '<p class="ajuda">Preços com variação acima de ' + Math.round(m.limiteDesvio * 100) + '% da média aparecem em vermelho (⚠) e continuam no cálculo. ' +
     'Para descartar um preço, desmarque "Considerada" e informe o motivo — ele sai do cálculo e o motivo vai para a planilha.</p>' +
     (w.valorEtp !== null && w.valorEtp !== undefined && Math.abs(w.valorEtp - m.total) >= 0.01
       ? '<div class="info-linha aviso-valor">' + ic('info', 15) + '<span>O valor estimado do ETP (<b>' + brl(w.valorEtp) + '</b>) é diferente do total do mapa (<b>' +
