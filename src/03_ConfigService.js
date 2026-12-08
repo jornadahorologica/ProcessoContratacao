@@ -25,9 +25,21 @@ var ConfigService = {
       }
     } catch (e) { /* cache indisponível: lê da planilha */ }
 
-    Db.precarregar(TABELAS_CONFIG); // uma única leitura para todas as abas cfg_* (com o serviço avançado)
+    // Aba nova ainda não criada (antes de "Aplicar atualizações"): lida como vazia, para a tela abrir
+    var abas = TABELAS_CONFIG;
+    try {
+      Db.precarregar(abas); // uma única leitura para todas as abas cfg_* (com o serviço avançado)
+    } catch (e) {
+      abas = TABELAS_CONFIG.filter(function (t) { return Db.planilha().getSheetByName(t); });
+      Db.precarregar(abas);
+    }
     var cfg = {};
-    TABELAS_CONFIG.forEach(function (t) { cfg[t] = repo(t).todos(); });
+    var faltando = false;
+    TABELAS_CONFIG.forEach(function (t) {
+      if (abas.indexOf(t) < 0 || !Db.planilha().getSheetByName(t)) { cfg[t] = []; faltando = true; return; }
+      cfg[t] = repo(t).todos();
+    });
+    if (faltando) { this._memo = cfg; return cfg; } // sem cache: depois da atualização lê de novo
     try {
       // O CacheService aceita até 100 KB por chave: divide em partes de 90 mil caracteres
       var json = JSON.stringify(cfg);

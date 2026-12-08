@@ -1225,6 +1225,26 @@ teste('Templates (migração 13): pasta Templates, ETP/DFD/Mapa com marcadores, 
   assert.strictEqual(env.ok('detalharProcesso', p.id).processo.valorEstimado, 7647025, 'valor do processo = total do mapa');
 });
 
+teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizações" cria a aba', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const ss = env.ctx.Db.planilha();
+  ss.deleteSheet(ss.getSheetByName('cfg_Setores'));
+  env.estado.props.CFG_VERSAO = '13';
+  env.ctx.ConfigService.limparCache();
+  env.novaExecucao();
+  const ctx = env.ok('contexto');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.setores)), []);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('listarSetores'))), []);
+  env.ok('painel');
+  const log = env.ok('atualizarConfiguracao');
+  assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
+  env.novaExecucao();
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 14);
+  assert.ok(env.ok('contexto').setores.includes('CESOP'));
+});
+
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
   const env = carregar();
   env.ctx.setup();

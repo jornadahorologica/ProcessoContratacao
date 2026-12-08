@@ -78,7 +78,7 @@ var API = {
   responderDiligencia: ['E', function (id, resposta, documentoId) { return DiligenciaService.responder(id, resposta, documentoId); }],
 
   listarUsuarios: ['A', function () { return repo('cfg_Usuarios').todos(); }],
-  listarSetores: ['A', function () { return ConfigService.ordenar_(repo('cfg_Setores').todos()); }],
+  listarSetores: ['A', function () { return Db.planilha().getSheetByName('cfg_Setores') ? ConfigService.ordenar_(repo('cfg_Setores').todos()) : []; }],
   salvarSetores: ['A', function (nomes) { return ProcessoService.salvarSetores(nomes); }],
   salvarUsuario: ['A', function (u) {
     var email = String(u.email || '').trim().toLowerCase();
