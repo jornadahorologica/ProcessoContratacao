@@ -77,6 +77,29 @@ var AssinaturaService = {
   },
 
   /**
+   * Documento anexado ou vinculado: registra a assinatura de qualquer pessoa
+   * (nome, cargo e data), além dos signatários configurados para o tipo.
+   */
+  registrarNoAnexo: function (documentoId, dados) {
+    dados = dados || {};
+    var d = repo('Documentos').obterOuFalhar(documentoId);
+    if (d.origem === 'GERADO') throw Utils.erro('Documentos gerados pelo sistema são assinados no SUITE ("Assinar no SUITE").');
+    var nome = String(dados.signatario || '').trim();
+    if (!nome) throw Utils.erro('Informe quem assinou.');
+    if (Utils.vazio(dados.data)) throw Utils.erro('Informe a data da assinatura.');
+    var ordem = this.doDocumento(d.id).reduce(function (m, a) { return Math.max(m, Number(a.ordem) || 0); }, 0) + 1;
+    var a = repo('Assinaturas').inserir({
+      processoId: d.processoId, documentoId: d.id, tipoDocumento: d.tipoCodigo, ordem: ordem,
+      signatario: nome, cargo: String(dados.cargo || '').trim(), status: 'ASSINADO', assinadoEm: dados.data,
+      registradoPor: Auth.email(), registradoEm: Utils.agora()
+    });
+    Historico.registrar(d.processoId, d.tarefaId, 'ASSINATURA_REGISTRADA', d.nome + ' — ' + nome + (a.cargo ? ' (' + a.cargo + ')' : ''));
+    var pendentes = this.doDocumento(d.id).filter(function (x) { return x.status !== 'ASSINADO'; });
+    if (!pendentes.length && d.status === 'EM_ASSINATURA') repo('Documentos').atualizar(d.id, { status: 'FINAL' });
+    return a;
+  },
+
+  /**
    * O documento gerado (rascunho) ficou desatualizado? Isto é: os dados da etapa
    * (ou, no mapa, as cotações) mudaram depois que ele foi gerado.
    */

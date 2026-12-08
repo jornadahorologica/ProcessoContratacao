@@ -743,6 +743,66 @@ var Migracoes = {
           }
         });
       }
+    },
+    {
+      versao: 14,
+      descricao: 'Ajustes do PO: setor demandante em lista, natureza "Referente a", DFD sem a necessidade preenchida pelo objeto, ' +
+        'consulta ETICE só anexada, assinatura de outra pessoa em anexos e textos de ajuda do ETP',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        M.ajustarCampo(F, 'ABRIR_SUITE', 'naturezaObjeto', {
+          ajuda: 'Serviço: referente a "contratação" (ex.: desenvolvimento de sistemas, suporte). ' +
+            'Bem: referente a "aquisição" (ex.: microcomputadores, mobiliário, eletrônicos).'
+        });
+
+        // Setores: lista inicial com os setores já usados (usuários e processos); edite na Administração
+        var setores = [];
+        var juntar = function (n) { n = String(n || '').trim(); if (n && setores.indexOf(n) < 0) setores.push(n); };
+        repo('Processos').todos().forEach(function (p) { juntar(p.setorDemandante); });
+        repo('cfg_Usuarios').todos().forEach(function (u) { juntar(u.setor); });
+        setores.sort(function (a, b) { return a.localeCompare(b); });
+        setores.forEach(function (n, i) { if (!repo('cfg_Setores').obter(n)) repo('cfg_Setores').inserir({ nome: n, ativo: true, ordem: i + 1 }); });
+
+        // DFD: a descrição da necessidade é escrita pelo usuário (não vem mais do objeto)
+        M.ajustarCampo(F, 'DFD', 'descricaoNecessidade', { valorPadrao: '' });
+        var concluido = {};
+        repo('Tarefas').filtrar(function (t) { return t.etapaCodigo === 'DFD' && t.status === 'CONCLUIDA'; })
+          .forEach(function (t) { concluido[t.processoId] = true; });
+        var porProc = {};
+        repo('Variaveis').todos().forEach(function (v) { (porProc[v.processoId] = porProc[v.processoId] || {})[v.chave] = v; });
+        Object.keys(porProc).forEach(function (pid) {
+          if (concluido[pid]) return;
+          var vs = porProc[pid];
+          var limpar = function (chave) {
+            var v = vs[chave], o = vs['auto.' + chave];
+            if (!v || !o || String(v.valor) !== String(o.valor)) return false; // alterado pelo usuário: mantém
+            repo('Variaveis').atualizar(v.id, { valor: '' });
+            repo('Variaveis').remover(o.id);
+            return true;
+          };
+          // Só limpa a necessidade se ela ainda é a cópia automática do objeto; o ETP volta a acompanhar o DFD
+          if (limpar('descricaoNecessidade')) limpar('etpNecessidade');
+        });
+
+        // Consulta prévia ETICE: o documento é a resposta recebida, anexada (sem modelo nem assinatura no SUITE)
+        if (repo('cfg_DocumentosTipo').obter('CONSULTA_ETICE')) repo('cfg_DocumentosTipo').atualizar('CONSULTA_ETICE', { soAnexo: true });
+        M.remover('cfg_Assinaturas', function (a) { return a.tipoDocumento === 'CONSULTA_ETICE'; });
+
+        // ETP: textos de ajuda
+        M.ajustarCampo(F, 'ETP', 'contratadaEtice', {
+          ajuda: 'SIM = contratação direta com a ETICE (a instrução exige proposta, estatuto, CND, CRC, documento com foto do ' +
+            'assinante do contrato, comprovante de endereço e a justificativa para contratação direta). ' +
+            'NÃO = licitação (pregão), adesão a ARP, etc.'
+        });
+        M.ajustarCampo(F, 'ETP', 'formaSolucao', {
+          rotulo: 'Meio pelo qual a solução será efetivada',
+          ajuda: 'Ex.: adesão à Chamada de Oportunidade nº 01/2024 – Lote 01, Item 01; adesão à Ata de Registro de Preços nº 05/2026; ' +
+            'pregão eletrônico. No documento: "A solução proposta, materializada por meio da [este campo], constitui-se…".'
+        });
+        M.ajustarCampo(F, 'ETP', 'etpPosicionamento', {
+          ajuda: 'Opcional. Este texto entra no início do item 13, antes do texto padrão (viabilidade, meio da solução e, com BID, a GN-2349-15).'
+        });
+      }
     }
   ]
 };

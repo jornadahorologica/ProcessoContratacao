@@ -29,7 +29,8 @@ function cartaoAtualizacoes() {
 }
 
 function vAdmin() {
-  return api('listarUsuarios').then(function (us) {
+  return Promise.all([api('listarUsuarios'), api('listarSetores')]).then(function (r) {
+    var us = r[0], setores = r[1] || [];
     migalhas([['Administração']]);
     app(cabPagina('Administração', 'Usuários, configuração do fluxo e atualizações.') + '<div class="grid g2"><div class="card"><h2>Usuários</h2><table><tr><th>E-mail</th><th>Nome</th><th>Setor</th><th>Papel</th><th>Ativo</th></tr>' +
       us.map(function (u) {
@@ -40,7 +41,10 @@ function vAdmin() {
       '<div class="linha"><div><label>Setor</label><input name="setor"></div><div><label>Papel</label><select name="papel">' +
       ['ANALISTA', 'GESTOR', 'CONSULTA', 'ADMIN'].map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select></div>' +
       '<div style="flex:0 0 80px"><label>Ativo</label><input type="checkbox" name="ativo" checked></div></div>' +
-      '<div class="acoes" style="margin-top:10px"><button class="btn" data-acao="salvarUsuario">Salvar usuário</button></div></div></div>' +
+      '<div class="acoes" style="margin-top:10px"><button class="btn" data-acao="salvarUsuario">Salvar usuário</button></div></div>' +
+      '<h3 style="margin-top:22px">Setores demandantes</h3><p class="ajuda">Lista suspensa do campo "Setor demandante" (novo processo e dados do processo). Um setor por linha, na ordem desejada.</p>' +
+      '<textarea id="setores-lista" rows="6">' + esc(setores.map(function (s) { return s.nome; }).join('\n')) + '</textarea>' +
+      '<div class="acoes" style="margin-top:10px"><button class="btn" data-acao="salvarSetores">Salvar setores</button></div></div>' +
       '<div class="card"><h2>Configuração do fluxo</h2><p>O fluxo (etapas, transições, campos, checklists, tipos de documento, pastas e modelos) é mantido nas abas <b>cfg_*</b> da planilha do banco de dados.</p>' +
       '<p class="acoes"><a class="btn sec" target="_blank" href="' + esc(S.ctx.dbUrl) + '">Abrir planilha (banco de dados)</a>' +
       '<a class="btn sec" target="_blank" href="' + esc(S.ctx.pastaRaizUrl) + '">Abrir pasta raiz</a></p>' +

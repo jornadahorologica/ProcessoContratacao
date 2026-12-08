@@ -223,12 +223,14 @@ function acoesDoc(d, ed) {
   var b = function (acao, rotulo, extra, cls) {
     return '<button class="btn ' + (cls || 'sec') + ' peq" data-acao="' + acao + '" data-doc="' + esc(d.id) + '"' + (extra || '') + '>' + rotulo + '</button> ';
   };
+  // Anexado/vinculado: registrar a assinatura de qualquer pessoa (nome, cargo e data)
+  var outra = d.origem !== 'GERADO' ? b('assinaturaAnexo', ic('assinar', 14) + 'Registrar assinatura') : '';
   if (exigeAssinatura(d.tipoCodigo) && d.origem === 'GERADO') {
     if (d.status === 'RASCUNHO') return b('enviarAssinatura', ic('assinar', 14) + 'Enviar para assinatura (SUITE)', '', '');
     if (d.status === 'EM_ASSINATURA') return b('statusDoc', 'Cancelar assinatura', ' data-status="RASCUNHO"');
     return b('statusDoc', 'Voltar a rascunho', ' data-status="RASCUNHO"');
   }
-  return b('statusDoc', d.status === 'FINAL' ? 'Voltar a rascunho' : 'Marcar como final', ' data-status="' + (d.status === 'FINAL' ? 'RASCUNHO' : 'FINAL') + '"');
+  return outra + b('statusDoc', d.status === 'FINAL' ? 'Voltar a rascunho' : 'Marcar como final', ' data-status="' + (d.status === 'FINAL' ? 'RASCUNHO' : 'FINAL') + '"');
 }
 
 /** Linha de assinaturas do documento (quem já assinou no SUITE). */
@@ -282,12 +284,13 @@ function tiposQueFaltam(w) {
 
 function bDocumentos(w, ed) {
   var tipo = w.documentoAplicavel === false ? '' : w.etapa.documentoTipo;
+  var soAnexo = !!(S.ctx.tiposDocumento.filter(function (t) { return t.codigo === tipo; })[0] || {}).soAnexo;
   var docsTipo = w.documentos.filter(function (d) { return d.tipoCodigo === tipo; });
   var assinado = docsTipo.some(function (d) { return d.status === 'FINAL'; });
   var exige = tipo && exigeAssinatura(tipo);
   var assina = ed && exige && !assinado;
   var botoes = '<span class="acoes">' +
-    (ed && tipo && tipo !== 'MAPA_PRECOS' ? '<button class="btn sec peq" data-acao="gerarDoc" data-tipo="' + esc(tipo) + '">' + ic('editar', 14) + 'Gerar a partir do modelo</button>' : '') +
+    (ed && tipo && tipo !== 'MAPA_PRECOS' && !soAnexo ? '<button class="btn sec peq" data-acao="gerarDoc" data-tipo="' + esc(tipo) + '">' + ic('editar', 14) + 'Gerar a partir do modelo</button>' : '') +
     (assina ? '<button class="btn verde peq" data-acao="assinarSuite" data-tipo="' + esc(tipo) + '">' + ic('assinar', 14) + 'Assinar no SUITE</button>' : '') + '</span>';
   var info = '';
   if (exige && !assinado) {

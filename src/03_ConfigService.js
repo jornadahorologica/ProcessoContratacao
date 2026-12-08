@@ -110,6 +110,12 @@ var ConfigService = {
     return this.ordenar_(this.carregar().cfg_Fases);
   },
 
+  /** Setores ativos (lista suspensa "Setor demandante"), na ordem configurada. */
+  setores: function () {
+    return this.ordenar_((this.carregar().cfg_Setores || []).filter(function (s) { return s.ativo !== false && s.nome; }))
+      .map(function (s) { return s.nome; });
+  },
+
   usuarios: function () {
     return this.carregar().cfg_Usuarios;
   },

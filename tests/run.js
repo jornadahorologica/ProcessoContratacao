@@ -244,7 +244,10 @@ teste('Solicitação externa (consulta ETICE): envio → aguardando retorno → 
   concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'CESOP', descricaoNecessidade: 'x', grauPrioridade: 'Alta', quantidadeDFD: 1, unidadeMedidaDFD: 'Serviço' });
   const t = tarefaAberta(env, p.id, 'CONSULTA_ETICE');
   env.ok('salvarCampos', t.id, { resultadoConsultaEtice: 'Favorável' });
-  assert.deepStrictEqual(env.ok('abrirTarefa', t.id).pendencias, ['Registre o envio e o retorno da solicitação'], 'assinatura não trava a etapa');
+  assert.deepStrictEqual(env.ok('abrirTarefa', t.id).pendencias, ['Anexe o documento: Consulta prévia ETICE', 'Registre o envio e o retorno da solicitação'],
+    'consulta ETICE: a resposta é anexada (sem assinatura no SUITE)');
+  assert.match(env.falha('gerarDocumento', p.id, 'CONSULTA_ETICE', t.id), /não é gerado pelo sistema/);
+  env.ok('anexarDocumento', p.id, 'CONSULTA_ETICE', t.id, arquivo('resposta-etice.pdf'));
   env.ok('registrarEnvio', t.id, 'Ofício 10/2026', '2026-11-01');
   assert.strictEqual(env.ok('painel').indicadores.aguardandoRetorno, 1);
   assert.match(env.falha('concluirTarefa', t.id, ''), /retorno/);
@@ -252,7 +255,12 @@ teste('Solicitação externa (consulta ETICE): envio → aguardando retorno → 
   assert.deepStrictEqual(env.ok('concluirTarefa', t.id, ''), { aviso: null });
   assert.deepStrictEqual(ativas(env, p.id), ['ETP']);
   const docs = env.ok('detalharProcesso', p.id).documentos.filter((d) => d.tipoCodigo === 'CONSULTA_ETICE');
-  assert.deepStrictEqual(docs.map((d) => d.origem + ':' + d.status), ['GERADO:RASCUNHO'], 'documento gerado automaticamente ao concluir');
+  assert.deepStrictEqual(docs.map((d) => d.origem + ':' + d.status), ['ANEXADO:FINAL']);
+  // Assinatura de outra pessoa no anexo
+  assert.match(env.falha('assinaturaAnexo', docs[0].id, { signatario: '', data: '2026-11-05' }), /quem assinou/);
+  env.ok('assinaturaAnexo', docs[0].id, { signatario: 'Fulano de Tal', cargo: 'Presidente da ETICE', data: '2026-11-05' });
+  const ass = env.ok('detalharProcesso', p.id).assinaturas.filter((a) => a.documentoId === docs[0].id);
+  assert.deepStrictEqual(ass.map((a) => a.signatario + '|' + a.cargo + '|' + a.status + '|' + a.assinadoEm), ['Fulano de Tal|Presidente da ETICE|ASSINADO|2026-11-05']);
 });
 
 teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BID = SIM)', () => {
@@ -664,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '13');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '14');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -687,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 13);
+  assert.strictEqual(ctx.configuracao.versao, 14);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -894,17 +902,18 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
     numeroSuite: '55/2026', dataAberturaSuite: '2026-11-20', naturezaObjeto: 'Serviço' });
   let v = env.ok('detalharProcesso', p.id).variaveis;
   assert.strictEqual(v.unidadeDemandante, 'SEPLAG');
-  assert.strictEqual(txt(v.descricaoNecessidade), 'Licenças de escritório');
+  assert.ok(!txt(v.descricaoNecessidade || ''), 'a necessidade não vem mais do objeto');
   const dfd = tarefaAberta(env, p.id, 'DFD');
   env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
   assert.strictEqual(env.ok('detalharProcesso', p.id).variaveis.unidadeDemandante, 'SEPLAG/COTIC');
 
   // Processo antigo (DFD aberto antes da atualização, campos vazios): preenchido ao abrir a etapa
   env.novaExecucao();
-  env.ctx.repo('Variaveis').filtrar((x) => x.processoId === p.id && x.chave === 'descricaoNecessidade')
-    .forEach((x) => env.ctx.repo('Variaveis').atualizar(x.id, { valor: '' }));
+  env.ctx.repo('Variaveis').filtrar((x) => x.processoId === p.id && /^(auto\.)?unidadeDemandante$/.test(x.chave))
+    .forEach((x) => env.ctx.repo('Variaveis').remover(x.id));
   env.ctx.Db.gravar();
-  assert.strictEqual(txt(env.ok('abrirTarefa', dfd.id).valores.descricaoNecessidade), 'Licenças de escritório');
+  assert.strictEqual(env.ok('abrirTarefa', dfd.id).valores.unidadeDemandante, 'SEPLAG');
+  env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
 
   // Adiantar: etapa futura aberta, dados gravados e a etapa começa pronta
   const tr = env.ok('abrirEtapa', p.id, 'TR');
@@ -934,7 +943,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   assert.strictEqual(S.ConfigService.tipoDocumento('ETICE_CNH').nome, 'Documento com foto do assinante do contrato');
 
   // Geração ao concluir: se falhar, a etapa é concluída e o aviso volta para a tela
-  env.ok('salvarCampos', dfd.id, { grauPrioridade: 'Alta', quantidadeDFD: 10, unidadeMedidaDFD: 'Licença' });
+  env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Licenças de escritório', grauPrioridade: 'Alta', quantidadeDFD: 10, unidadeMedidaDFD: 'Licença' });
   env.ok('marcarChecklist', dfd.id, env.ok('abrirTarefa', dfd.id).checklist[0].id, true);
   const criar = env.ctx.DocumentApp.create;
   env.ctx.DocumentApp.create = () => { throw new Error('Sem autorização para o Google Docs'); };
@@ -1214,6 +1223,56 @@ teste('Templates (migração 13): pasta Templates, ETP/DFD/Mapa com marcadores, 
   assert.strictEqual(tm.linhas[1][7].cor, undefined);
   assert.ok(m.texto.includes('Método de estimativa: Média. Preços com variação acima de 40% da média estão destacados em vermelho.'));
   assert.strictEqual(env.ok('detalharProcesso', p.id).processo.valorEstimado, 7647025, 'valor do processo = total do mapa');
+});
+
+teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  // Setores: lista da Administração no contexto (lista suspensa)
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('salvarSetores', [' COTIC ', 'CESOP', '', 'COTIC', 'SEPLAG']))), ['COTIC', 'CESOP', 'SEPLAG']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').setores)), ['COTIC', 'CESOP', 'SEPLAG']);
+  env.ok('salvarSetores', ['CESOP', 'COTIC']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').setores)), ['CESOP', 'COTIC']);
+  assert.ok(env.ok('contexto').tiposDocumento.find((t) => t.codigo === 'CONSULTA_ETICE').soAnexo);
+  const campo = (et, k) => S.ConfigService.campos('CONTRATACAO', et).find((c) => c.chave === k);
+  assert.match(campo('ETP', 'contratadaEtice').ajuda, /NÃO = licitação \(pregão\), adesão a ARP, etc\.$/);
+  assert.match(campo('ABRIR_SUITE', 'naturezaObjeto').ajuda, /referente a "contratação"/);
+  assert.strictEqual(campo('DFD', 'descricaoNecessidade').valorPadrao, '');
+
+  // ETP item 1 acompanha a necessidade do DFD (não o objeto)
+  const p = env.ok('criarProcesso', { titulo: 'N', objeto: 'Objeto X', naturezaObjeto: 'Serviço', setorDemandante: 'COTIC',
+    numeroSuite: '1/2026', dataAberturaSuite: '2026-11-20' });
+  concluirSimples(env, p.id, 'DFD', { unidadeDemandante: 'COTIC', descricaoNecessidade: 'Necessidade real', grauPrioridade: 'Alta', quantidadeDFD: 1, unidadeMedidaDFD: 'Serviço' });
+  const etp = env.ok('abrirEtapa', p.id, 'ETP');
+  assert.strictEqual(txt(etp.valores.etpNecessidade), 'Necessidade real');
+
+  // Processo antigo: necessidade ainda igual à cópia automática do objeto → limpa; alterada pelo usuário → mantém
+  const p2 = env.ok('criarProcesso', { titulo: 'A', objeto: 'Obj A', naturezaObjeto: 'Bem', numeroSuite: '2/2026', dataAberturaSuite: '2026-11-20' });
+  const p3 = env.ok('criarProcesso', { titulo: 'B', objeto: 'Obj B', naturezaObjeto: 'Bem', numeroSuite: '3/2026', dataAberturaSuite: '2026-11-20' });
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p2.id, { descricaoNecessidade: 'Obj A', 'auto.descricaoNecessidade': 'Obj A', etpNecessidade: 'Obj A', 'auto.etpNecessidade': 'Obj A' }, 'DFD');
+  S.Variaveis.definirVarias(p3.id, { descricaoNecessidade: 'Texto do usuário', 'auto.descricaoNecessidade': 'Obj B' }, 'DFD');
+  S.Db.gravar();
+  env.estado.props.CFG_VERSAO = '13';
+  env.novaExecucao();
+  S.Migracoes.executar();
+  const v2 = env.ok('detalharProcesso', p2.id).variaveis;
+  assert.ok(!v2.descricaoNecessidade && !v2.etpNecessidade && v2['auto.descricaoNecessidade'] === undefined);
+  assert.strictEqual(env.ok('detalharProcesso', p3.id).variaveis.descricaoNecessidade, 'Texto do usuário');
+  // Setores já usados entram na lista inicial
+  assert.ok(env.ok('contexto').setores.includes('COTIC'));
+
+  // Item 13 do ETP: complemento antes do texto padrão; termo separado do objeto (negrito só até "da contratação")
+  const pasta = S.DriveService.raiz().createFolder('Templates');
+  const d = env.estado.criarDoc('Template ETP (sistema)', ['13) POSICIONAMENTO', '{{etpPosicionamento}}',
+    'favorável pela necessidade da {{objetoTermo}}{{objetoComplemento}} para a SEFAZ/CE.']);
+  S.DriveApp.getFileById(d.getId()).moveTo(pasta);
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p.id, { etpPosicionamento: 'Complemento do usuário.' }, 'ETP');
+  const ger = env.estado.docs[env.ok('gerarDocumento', p.id, 'ETP', '').fileId];
+  const tx = ger.paragrafos.map((x) => x.texto);
+  assert.deepStrictEqual(tx.slice(0, 3), ['13) POSICIONAMENTO', 'Complemento do usuário.', 'favorável pela necessidade da contratação de objeto X para a SEFAZ/CE.']);
 });
 
 // ------------------------------------------------------------------ execução

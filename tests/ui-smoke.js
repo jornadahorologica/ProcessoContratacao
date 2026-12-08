@@ -75,6 +75,7 @@ function montarHtml() {
   await page.exposeFunction('__api', (m, a, t) => api(m, a, t));
   const html = montarHtml();
   await page.route('http://app.local/**', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  await api('salvarSetores', [['CESOP', 'COTIC']]);
   await page.goto('http://app.local/exec');
   const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
   const esperarHash = (h) => page.waitForFunction((esp) => decodeURIComponent(location.hash) === esp, h);
@@ -89,6 +90,8 @@ function montarHtml() {
   await page.fill('[name=titulo]', 'Novo contrato SGS');
   await page.fill('[name=objeto]', 'Sustentação e evolução do SGS');
   await page.selectOption('[name=naturezaObjeto]', 'Serviço');
+  // Setor demandante: lista suspensa (Administração > Setores demandantes)
+  await page.selectOption('#form-novo select[name=setorDemandante]', 'COTIC');
   await page.waitForSelector('a.logo-externo[href="https://suite.ce.gov.br/"] img');
   if (await page.inputValue('[name=responsavelTecnico]') !== 'Daniel Boyadijan') throw new Error('Responsável técnico padrão ausente');
   await foto('0-novo-processo');

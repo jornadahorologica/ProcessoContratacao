@@ -148,6 +148,14 @@ function datalistUsuarios() {
     .filter(function (n, i, arr) { return n && arr.indexOf(n) === i; });
   return '<datalist id="lista-resp-tecnico">' + nomes.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
 }
+/** Lista suspensa "Setor demandante" (Administração > Setores). Mantém um valor antigo que não esteja na lista. */
+function selectSetor(sel, dis) {
+  var l = (S.ctx.setores || []).slice();
+  if (sel && l.indexOf(sel) < 0) l.unshift(sel);
+  return '<select name="setorDemandante"' + (dis || '') + '><option value="">Selecione…</option>' + l.map(function (n) {
+    return '<option value="' + esc(n) + '"' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>';
+  }).join('') + '</select>';
+}
 function opcoesTiposDoc(sel) {
   return S.ctx.tiposDocumento.map(function (t) {
     return '<option value="' + esc(t.codigo) + '"' + (t.codigo === sel ? ' selected' : '') + '>' + esc(t.nome) + '</option>';

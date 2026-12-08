@@ -21,14 +21,15 @@
  *                             (item.n, item.codigo, item.descricao, item.unidade, item.quantidade,
  *                             item.valorUnitario, item.valorTotal)
  *   {{TABELA_MAPA}} sozinho num parágrafo: tabela do mapa comparativo (item × fornecedor)
- * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao,
+ * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao
+ *   (= objetoTermo + objetoComplemento, ex.: "aquisição" + " de microcomputadores"),
  * limiteMapa (40) e metodoEstimativaNome.
  */
 var Modelos = {
   SUFIXO: '(sistema)',
   PASTA: /^templates?$/i,
   MIME_DOC: 'application/vnd.google-apps.document',
-  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'limiteMapa', 'metodoEstimativaNome', 'TABELA_MAPA'],
+  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'TABELA_MAPA'],
   CAMPOS_ITEM: ['n', 'codigo', 'descricao', 'unidade', 'quantidade', 'valorUnitario', 'valorTotal'],
 
   // ------------------------------------------------------------ localizar
@@ -109,6 +110,10 @@ var Modelos = {
     dados.termoContratacao = termo;
     dados.objetoContratacao = !objeto ? termo
       : /^(contrata[çc][ãa]o|aquisi[çc][ãa]o)\b/i.test(objeto) ? minuscula(objeto) : termo + ' de ' + minuscula(objeto);
+    // Para destacar só o termo (ex.: negrito em "...necessidade da contratação" e o objeto sem negrito)
+    var m = dados.objetoContratacao.match(/^(\S+)([\s\S]*)$/);
+    dados.objetoTermo = m[1];
+    dados.objetoComplemento = m[2];
     dados.limiteMapa = String(Math.round(PesquisaPrecoService.limiteDesvio() * 100));
     var metodo = PesquisaPrecoService.METODOS[vars.metodoEstimativa] ? vars.metodoEstimativa : 'MEDIA';
     dados.metodoEstimativaNome = PesquisaPrecoService.METODOS[metodo];

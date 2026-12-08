@@ -222,6 +222,21 @@ var ACOES = {
     var abrir = secoes.some(function (x) { return !x.open; });
     secoes.forEach(function (x) { x.open = abrir; });
   },
+  /** Anexo: assinatura de qualquer pessoa (ex.: documento recebido de outro órgão, assinado por quem não está na configuração). */
+  assinaturaAnexo: function (d) {
+    Dialogo.abrir({ tipo: 'sucesso', icone: 'assinar', titulo: 'Registrar assinatura no documento',
+      texto: 'Informe quem assinou o documento anexado.',
+      detalhe: '<div style="width:100%"><label>Nome <span class="obrig">*</span></label><input id="dlg-sig-nome" placeholder="Ex.: Fulano de Tal">' +
+        '<label>Cargo / órgão</label><input id="dlg-sig-cargo" placeholder="Ex.: Diretor-Presidente da ETICE"></div>',
+      campo: { tipo: 'date', rotulo: 'Data da assinatura', valor: hojeISO(), obrigatorio: true },
+      ok: 'Registrar', classeOk: 'verde', iconeOk: 'check',
+      ler: function (raiz, data) {
+        var nome = $('#dlg-sig-nome', raiz).value.trim();
+        if (!nome) { $('#dlg-sig-nome', raiz).classList.add('campo-destacado'); toast('Informe quem assinou.', true); return undefined; }
+        return { signatario: nome, cargo: $('#dlg-sig-cargo', raiz).value.trim(), data: data };
+      } })
+      .then(function (r) { if (r) acaoTela('assinaturaAnexo', [d.doc, r], 'Assinatura registrada.'); });
+  },
   statusDoc: function (d) {
     acaoTela('alterarStatusDocumento', [d.doc, d.status], 'Status do documento alterado.');
   },
@@ -296,6 +311,12 @@ var ACOES = {
       var a = u.acessoDrive;
       if (a && a.falhas.length) toast(a.falhas.slice(0, 3).join('\n'), true, 'Usuário salvo, mas sem acesso a algumas pastas do Drive');
       else toast(a ? 'Acesso liberado às pastas de ' + a.ok + ' processo(s) no Drive.' : 'Dados atualizados.', false, 'Usuário salvo');
+      return api('contexto').then(function (c) { S.ctx = c; ir('admin'); });
+    });
+  },
+  salvarSetores: function () {
+    var nomes = $('#setores-lista').value.split('\n').map(function (x) { return x.trim(); }).filter(String);
+    ocupado(api('salvarSetores', nomes), 'Lista de setores salva.').then(function () {
       return api('contexto').then(function (c) { S.ctx = c; ir('admin'); });
     });
   },

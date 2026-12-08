@@ -3,6 +3,23 @@
  * trabalho das etapas.
  */
 var ProcessoService = {
+  /** Administração: substitui a lista de setores (um nome por item, na ordem dada). */
+  salvarSetores: function (nomes) {
+    var lista = [];
+    (nomes || []).forEach(function (n) {
+      n = String(n || '').trim();
+      if (n && lista.indexOf(n) < 0) lista.push(n);
+    });
+    var r = repo('cfg_Setores');
+    r.todos().forEach(function (s) { if (lista.indexOf(s.nome) < 0) r.remover(s.nome); });
+    lista.forEach(function (n, i) {
+      if (r.obter(n)) r.atualizar(n, { ativo: true, ordem: i + 1 });
+      else r.inserir({ nome: n, ativo: true, ordem: i + 1 });
+    });
+    ConfigService.limparCache();
+    return lista;
+  },
+
   criar: function (d) {
     if (Utils.vazio(d.titulo)) throw Utils.erro('Informe o título do processo.');
     if (Utils.vazio(d.objeto)) throw Utils.erro('Informe o objeto da contratação.');

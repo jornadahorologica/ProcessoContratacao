@@ -171,7 +171,7 @@ var Workflow = {
       var temDoc = repo('Documentos').filtrar(function (d) {
         return d.processoId === proc.id && d.tipoCodigo === etapa.documentoTipo;
       }).length > 0;
-      if (aplicavel && !temDoc) p.push('Gere ou anexe o documento: ' + (tipo ? tipo.nome : etapa.documentoTipo));
+      if (aplicavel && !temDoc) p.push((tipo && tipo.soAnexo ? 'Anexe o documento: ' : 'Gere ou anexe o documento: ') + (tipo ? tipo.nome : etapa.documentoTipo));
     }
     if (blocos.indexOf('D') >= 0 && Utils.vazio(tarefa.retornoEm)) {
       p.push('Registre o envio e o retorno da solicitação');

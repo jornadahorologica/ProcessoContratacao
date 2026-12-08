@@ -56,6 +56,7 @@ var DocumentoService = {
   gerar: function (processoId, tipoCodigo, tarefaId) {
     var proc = repo('Processos').obterOuFalhar(processoId);
     var tipo = this._tipoValido(tipoCodigo);
+    if (tipo.soAnexo) throw Utils.erro('"' + tipo.nome + '" não é gerado pelo sistema: anexe o arquivo recebido.');
     var pasta = DriveService.pastaDoTipo(proc, tipoCodigo);
     var versao = this._proximaVersao(proc.id, tipoCodigo);
     var nome = tipo.nome + ' - ' + proc.numero + (versao > 1 ? ' (v' + versao + ')' : '');

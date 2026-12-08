@@ -132,10 +132,13 @@ var SCHEMA = {
   // Quem assina cada tipo de documento (no SUITE). signatario aceita {{responsavelTecnico}}.
   cfg_Assinaturas: ['id', 'tipoDocumento', 'ordem:n', 'signatario', 'cargo'],
   cfg_ChecklistItens: ['id', 'fluxoId', 'etapaCodigo', 'descricao', 'obrigatorio:b', 'ordem:n'],
-  cfg_DocumentosTipo: ['codigo', 'nome', 'pasta', 'modeloId', 'exigidoInstrucao:b', 'condicao', 'ordem:n'],
+  // soAnexo: o documento vem de fora (ex.: resposta da ETICE) — sem "Gerar a partir do modelo", só anexar/vincular.
+  cfg_DocumentosTipo: ['codigo', 'nome', 'pasta', 'modeloId', 'exigidoInstrucao:b', 'condicao', 'ordem:n', 'soAnexo:b'],
   cfg_Pastas: ['id', 'fluxoId', 'nome', 'ordem:n'],
   cfg_Fases: ['codigo', 'nome', 'ordem:n'],
   cfg_Usuarios: ['email', 'nome', 'setor', 'papel', 'ativo:b'],
+  // Lista suspensa "Setor demandante" (Novo processo e Dados do processo)
+  cfg_Setores: ['nome', 'ativo:b', 'ordem:n'],
 
   // ---------------------------------------------------------------- Operação
   Processos: ['id', 'numero', 'titulo', 'objeto', 'fluxoId', 'numeroSuite', 'status', 'fase',
@@ -159,4 +162,4 @@ var SCHEMA = {
 
 /** Abas de configuração (lidas em bloco e guardadas em cache). */
 var TABELAS_CONFIG = ['cfg_Fluxos', 'cfg_Etapas', 'cfg_Transicoes', 'cfg_Campos',
-  'cfg_ChecklistItens', 'cfg_DocumentosTipo', 'cfg_Pastas', 'cfg_Fases', 'cfg_Usuarios', 'cfg_Assinaturas'];
+  'cfg_ChecklistItens', 'cfg_DocumentosTipo', 'cfg_Pastas', 'cfg_Fases', 'cfg_Usuarios', 'cfg_Assinaturas', 'cfg_Setores'];
