@@ -411,17 +411,18 @@ var ProcessoService = {
     return r;
   },
 
-  salvarCampos: function (tarefaId, valores) {
+  /** auto = salvamento automático da tela (não registra no histórico a cada gravação). */
+  salvarCampos: function (tarefaId, valores, auto) {
     var t = repo('Tarefas').obterOuFalhar(tarefaId);
     if (STATUS_TAREFA_ATIVOS.indexOf(t.status) < 0) throw Utils.erro('A tarefa não está ativa.');
     var p = repo('Processos').obterOuFalhar(t.processoId);
-    return this._salvarCampos(p, ConfigService.etapa(p.fluxoId, t.etapaCodigo), t.id, valores);
+    return this._salvarCampos(p, ConfigService.etapa(p.fluxoId, t.etapaCodigo), t.id, valores, auto);
   },
 
   /** Adiantar: grava os dados de uma etapa que ainda não começou. */
-  salvarCamposEtapa: function (processoId, etapaCodigo, valores) {
+  salvarCamposEtapa: function (processoId, etapaCodigo, valores, auto) {
     var p = this._exigirAdiantavel(processoId);
-    return this._salvarCampos(p, this._etapaAdiantavel(p, etapaCodigo), '', valores);
+    return this._salvarCampos(p, this._etapaAdiantavel(p, etapaCodigo), '', valores, auto);
   },
 
   marcarChecklistEtapa: function (processoId, etapaCodigo, itemId, marcado) {
@@ -437,7 +438,7 @@ var ProcessoService = {
     return p;
   },
 
-  _salvarCampos: function (p, etapa, tarefaId, valores) {
+  _salvarCampos: function (p, etapa, tarefaId, valores, auto) {
     var permitidas = {};
     ConfigService.campos(p.fluxoId, etapa.codigo).forEach(function (c) {
       permitidas[c.chave] = c;
@@ -471,8 +472,10 @@ var ProcessoService = {
     if (aceitos.valorEstimadoEtp !== undefined && aceitos.valorEstimadoEtp !== '') {
       repo('Processos').atualizar(p.id, { valorEstimado: aceitos.valorEstimadoEtp, atualizadoEm: Utils.agora() });
     }
-    Historico.registrar(p.id, tarefaId, tarefaId ? 'DADOS_SALVOS' : 'DADOS_ADIANTADOS', etapa.nome + ': ' +
-      Object.keys(aceitos).filter(function (k) { return k.indexOf(Campos.PREFIXO_ORIGEM) !== 0; }).join(', '));
+    if (!auto) {
+      Historico.registrar(p.id, tarefaId, tarefaId ? 'DADOS_SALVOS' : 'DADOS_ADIANTADOS', etapa.nome + ': ' +
+        Object.keys(aceitos).filter(function (k) { return k.indexOf(Campos.PREFIXO_ORIGEM) !== 0; }).join(', '));
+    }
     return true;
   },
 
@@ -483,3 +486,5 @@ var ProcessoService = {
     return true;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['25_ProcessoService.gs'] = '8b4f7df202'; // gerado por tools/versoes.js

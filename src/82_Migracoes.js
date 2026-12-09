@@ -920,3 +920,5 @@ var Migracoes = {
     }
   ]
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['82_Migracoes.gs'] = '7155f3fc2b'; // gerado por tools/versoes.js

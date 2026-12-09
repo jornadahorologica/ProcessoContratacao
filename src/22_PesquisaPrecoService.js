@@ -352,3 +352,5 @@ var PesquisaPrecoService = {
     abaCot.setFrozenRows(1);
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['22_PesquisaPrecoService.gs'] = 'f9c7a34284'; // gerado por tools/versoes.js

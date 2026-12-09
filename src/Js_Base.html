@@ -1,3 +1,4 @@
+<!-- versao-arquivo: Js_Base.html ff355276c4 -->
 <script>
 /* Js_Base — Base: estado, chamadas ao servidor, utilitários, ícones, avisos e pop-ups. */
 /* =========================================================================
@@ -7,17 +8,101 @@
 var S = { ctx: null, view: 'painel', procId: null, tarefaId: null, aba: 'fluxo', det: null, tar: null };
 
 // ------------------------------------------------------------------ utilitários
+/** Toda chamada espera o salvamento automático pendente: o servidor sempre recebe os dados digitados antes. */
 function chamar_(metodo, args, tela) {
+  return Autosalvar.agora().then(function () { return chamarServidor_(metodo, args, tela); });
+}
+function chamarServidor_(metodo, args, tela) {
   return new Promise(function (ok, falha) {
     google.script.run
       .withSuccessHandler(function (s) {
         var r = JSON.parse(s);
         if (r.ok) ok(r.data); else falha(new Error(r.erro));
       })
-      .withFailureHandler(function (e) { falha(e instanceof Error ? e : new Error(String(e))); })
+      .withFailureHandler(function (e) { falha(new Error(erroDeConexao_(e))); })
       .apiCall(metodo, args, tela || null);
   });
 }
+/** Falha antes de chegar ao sistema (rede, sessão, tempo esgotado): mensagem compreensível. */
+function erroDeConexao_(e) {
+  var t = String((e && e.message) || e || '');
+  console.error('Falha na chamada ao servidor: ' + t);
+  if (/network|failed to fetch|conex|offline/i.test(t)) return 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
+  if (/authoriz|autoriza|401|sign in|login/i.test(t)) return 'Sua sessão do Google expirou. Recarregue a página (F5) e entre de novo.';
+  return 'Não foi possível falar com o servidor (tempo esgotado ou falha temporária do Google). Tente de novo; se continuar, recarregue a página.';
+}
+
+/**
+ * Salvamento automático dos dados da etapa: alguns segundos depois da última alteração,
+ * e antes de qualquer outra operação (concluir, trocar de etapa/aba, anexar…).
+ * O botão "Salvar dados" continua disponível.
+ */
+var Autosalvar = {
+  ATRASO: 2500,
+  _pend: null, _timer: null, _voo: null, _avisou: false,
+
+  /** Campo alterado no formulário da etapa: guarda os valores e agenda o envio. */
+  marcar: function (el) {
+    var raiz = el && el.closest && el.closest('#bloco-form, #bloco-decisao');
+    if (!raiz || !S.tar || !S.ctx || !podeEditar() || !$('[data-acao="salvarCampos"]')) return;
+    var adiant = adiantando();
+    var id = adiant ? 'E:' + S.procId + ':' + S.etapaFutura : 'T:' + S.tarefaId;
+    if (this._pend && this._pend.id !== id) this.agora();
+    if (!this._pend) this._pend = { id: id, adiantando: adiant, procId: S.procId, etapa: S.etapaFutura, tarefaId: S.tarefaId, valores: {} };
+    Object.assign(this._pend.valores, valoresForm(raiz));
+    S.tar._alterado = true; // ao voltar para esta etapa, recarrega do servidor
+    this._status('pendente');
+    clearTimeout(this._timer);
+    this._timer = setTimeout(this.agora.bind(this), this.ATRASO);
+  },
+
+  /** Envia o que estiver pendente. A promessa nunca falha (o erro aparece no indicador). */
+  agora: function () {
+    clearTimeout(this._timer);
+    this._timer = null;
+    var self = this, p = this._pend;
+    if (!p) return this._voo || Promise.resolve();
+    this._pend = null;
+    this._status('salvando');
+    var voo = (this._voo || Promise.resolve()).then(function () {
+      return p.adiantando ? chamarServidor_('salvarCamposEtapa', [p.procId, p.etapa, p.valores, true])
+        : chamarServidor_('salvarCampos', [p.tarefaId, p.valores, true]);
+    }).then(function () {
+      self._avisou = false;
+      if (!self._pend) self._status('salvo');
+    }, function (e) {
+      // Mantém os valores para a próxima tentativa (sem perder o que foi digitado depois)
+      if (self._pend && self._pend.id === p.id) self._pend.valores = Object.assign({}, p.valores, self._pend.valores);
+      else if (!self._pend) self._pend = p;
+      self._status('erro');
+      if (!self._avisou) { self._avisou = true; toast(e.message, true, 'Não foi possível salvar automaticamente'); }
+    });
+    this._voo = voo;
+    voo.then(function () { if (self._voo === voo) self._voo = null; });
+    return voo;
+  },
+
+  pendente: function () { return !!(this._pend || this._voo); },
+
+  _status: function (estado) {
+    var hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    var txt = {
+      pendente: 'Alterações ainda não salvas…',
+      salvando: 'Salvando…',
+      salvo: ic('check', 13) + ' Salvo automaticamente às ' + hora,
+      erro: ic('alerta', 13) + ' Não foi possível salvar automaticamente. Clique em “Salvar dados”.'
+    }[estado];
+    $$('.status-salvar').forEach(function (el) { el.innerHTML = txt; el.dataset.estado = estado; });
+  }
+};
+document.addEventListener('input', function (ev) { Autosalvar.marcar(ev.target); });
+document.addEventListener('change', function (ev) { Autosalvar.marcar(ev.target); });
+window.addEventListener('beforeunload', function (ev) {
+  if (!Autosalvar.pendente()) return;
+  Autosalvar.agora();
+  ev.preventDefault();
+  ev.returnValue = '';
+});
 function api(metodo) {
   return chamar_(metodo, Array.prototype.slice.call(arguments, 1));
 }

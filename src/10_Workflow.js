@@ -53,8 +53,8 @@ var Workflow = {
       DocumentoService.gerarAoConcluir(proc, etapa, t);
     } catch (e) {
       console.error('Geração automática do documento (' + etapa.codigo + '): ' + (e.stack || e));
-      aviso = 'A etapa foi concluída, mas o documento não pôde ser gerado automaticamente: ' + (e.message || e) +
-        '. Gere-o depois pela aba Documentos ou anexe o PDF.';
+      aviso = 'A etapa foi concluída, mas o documento não pôde ser gerado automaticamente. ' + Utils.mensagemErro(e, 'gerar documento (' + etapa.codigo + ')').replace(/([^.!?])$/, '$1.') +
+        ' Gere-o depois pela aba Documentos ou anexe o PDF.';
       Historico.registrar(proc.id, t.id, 'DOCUMENTO_FALHA', aviso);
     }
 
@@ -64,7 +64,7 @@ var Workflow = {
     } catch (e) {
       console.error('Inclusão de documento padrão (' + etapa.codigo + '): ' + (e.stack || e));
       aviso = (aviso ? aviso + ' ' : '') + 'A etapa foi concluída, mas um documento padrão (ex.: Portaria nº 94/2024) não pôde ser ' +
-        'incluído automaticamente: ' + (e.message || e) + '. Anexe-o na instrução processual.';
+        'incluído automaticamente. ' + Utils.mensagemErro(e, 'documento padrão (' + etapa.codigo + ')').replace(/([^.!?])$/, '$1.') + ' Anexe-o na instrução processual.';
       Historico.registrar(proc.id, t.id, 'DOCUMENTO_FALHA', aviso);
     }
 
@@ -402,3 +402,5 @@ var Instrucao = {
     });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['10_Workflow.gs'] = '6b9251566e'; // gerado por tools/versoes.js

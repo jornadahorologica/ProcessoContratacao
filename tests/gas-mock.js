@@ -23,6 +23,7 @@ function criarAmbiente(opcoes) {
   // ---------------------------------------------------------------- Sheets
   class Range {
     constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr, nc }); }
+    getDisplayValues() { return this.getValues().map((l) => l.map(String)); }
     getValues() {
       estado.chamadas.leituras++;
       const out = [];
@@ -378,7 +379,15 @@ function criarAmbiente(opcoes) {
         }
       }
     },
-    HtmlService: {},
+    HtmlService: {
+      // Lê o HTML de src/ (verificação de versão dos arquivos)
+      createTemplateFromFile(nome) {
+        const f = require('path').join(__dirname, '..', 'src', nome + '.html');
+        if (!require('fs').existsSync(f)) throw new Error('No HTML file named ' + nome + ' was found.');
+        const txt = require('fs').readFileSync(f, 'utf8');
+        return { getRawContent: () => txt };
+      }
+    },
     ScriptApp: {}
   };
   return { ctx, estado };

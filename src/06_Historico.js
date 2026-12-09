@@ -21,3 +21,5 @@ var Historico = {
     return limite ? lista.slice(0, limite) : lista;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['06_Historico.gs'] = '2516c7067e'; // gerado por tools/versoes.js

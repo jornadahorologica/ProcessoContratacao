@@ -169,3 +169,5 @@ var ConfigService = {
     return this.etapas(fluxoId).filter(function (e) { return e.documentoTipo === tipoDocumento; });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['03_ConfigService.gs'] = 'e21453d782'; // gerado por tools/versoes.js

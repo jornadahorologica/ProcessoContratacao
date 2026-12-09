@@ -42,3 +42,5 @@ var Variaveis = {
     });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['07_Variaveis.gs'] = '8cbfadc922'; // gerado por tools/versoes.js

@@ -51,3 +51,5 @@ var Auth = {
     return this.exigir([PAPEIS.ADMIN]);
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['04_Auth.gs'] = 'ef4caa3088'; // gerado por tools/versoes.js

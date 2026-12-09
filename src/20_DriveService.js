@@ -100,3 +100,5 @@ var DriveService = {
     }
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['20_DriveService.gs'] = '283286c27f'; // gerado por tools/versoes.js

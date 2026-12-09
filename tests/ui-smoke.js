@@ -154,6 +154,23 @@ function montarHtml() {
   });
   if (!mesmaLinha) throw new Error('Quantidade e Unidade deveriam ficar na mesma linha');
 
+  // Salvamento automático: o indicador mostra "Salvo automaticamente" e o valor sobrevive à troca de aba
+  const trocarAbaEVoltar = async () => {
+    await page.click('[data-aba=documentos]');
+    await esperarCarregar();
+    await page.click('[data-aba=fluxo]');
+    await esperarCarregar();
+    await page.waitForSelector('[name=quantidadeDFD]');
+  };
+  await page.fill('[name=quantidadeDFD]', '7');
+  await page.waitForFunction(() => /Salvo automaticamente/.test(document.querySelector('.status-salvar')?.textContent || ''), null, { timeout: 8000 });
+  await trocarAbaEVoltar();
+  if (await page.inputValue('[name=quantidadeDFD]') !== '7') throw new Error('Salvamento automático: valor perdido ao trocar de aba');
+  // Digitar e sair logo em seguida (antes do salvamento automático): salva antes de trocar de aba
+  await page.fill('[name=quantidadeDFD]', '9');
+  await trocarAbaEVoltar();
+  if (await page.inputValue('[name=quantidadeDFD]') !== '9') throw new Error('Salvamento automático: valor perdido ao sair antes do salvamento');
+
   // Abas atualizam a URL
   for (const aba of ['documentos', 'diligencias', 'dados', 'historico']) {
     await page.click(`[data-aba=${aba}]`);
@@ -389,6 +406,11 @@ function montarHtml() {
   await page.click('#menu a[data-view=admin]');
   await page.waitForSelector('#form-usu');
   await esperarHash('#/admin');
+  // Arquivos do sistema: todos na versão esperada; erros recentes listados
+  await page.waitForFunction(() => /Todos os \d+ arquivos estão na versão esperada/.test(document.querySelector('#diag-arquivos')?.textContent || ''));
+  await page.waitForFunction(() => !document.querySelector('#diag-erros .carregando'));
+  await page.evaluate(() => document.querySelector('#card-diagnostico').scrollIntoView());
+  await foto('24-arquivos-do-sistema');
   void hash;
 
   // ---------------- Tema claro/escuro

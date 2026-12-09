@@ -64,3 +64,5 @@ var Notificacao = {
 function rotinaDiaria() {
   Notificacao.resumoDiario();
 }
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['24_Notificacao.gs'] = '2209665e62'; // gerado por tools/versoes.js

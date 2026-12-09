@@ -104,3 +104,5 @@ function instalarGatilhos() {
   ScriptApp.newTrigger('rotinaDiaria').timeBased().everyDays(1).atHour(7).create();
   return 'Gatilho diário instalado.';
 }
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['81_Setup.gs'] = '4c6db13169'; // gerado por tools/versoes.js

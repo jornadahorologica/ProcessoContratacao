@@ -40,3 +40,5 @@ var DiligenciaService = {
     return reg;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['23_DiligenciaService.gs'] = 'd64374b71f'; // gerado por tools/versoes.js

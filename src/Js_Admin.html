@@ -1,3 +1,4 @@
+<!-- versao-arquivo: Js_Admin.html 6b836db244 -->
 <script>
 /* Js_Admin — Administração e atualizações da configuração. */
 // ------------------------------------------------------------------ ADMIN
@@ -10,11 +11,50 @@ function avisoConfiguracao() {
     el.id = 'aviso-config';
     $('.principal').insertBefore(el, $('#app'));
   }
-  el.innerHTML = c && c.pendentes.length
+  var velhos = S.ctx.arquivosDesatualizados || [];
+  el.innerHTML = (velhos.length
+    ? '<div class="pend acoes" style="justify-content:space-between"><span>' + ic('alerta', 16) + ' <b>' + velhos.length + '</b> arquivo(s) do sistema no Apps Script ' +
+      'fora da versão esperada: ' + esc(velhos.slice(0, 6).join(', ')) + (velhos.length > 6 ? '…' : '') + '. Substitua-os pelos do pacote mais recente.</span>' +
+      '<button class="btn sec" data-acao="ir" data-view="admin">Ver detalhes</button></div>'
+    : '') + (c && c.pendentes.length
     ? '<div class="pend acoes" style="justify-content:space-between"><span>' + ic('alerta', 16) + ' Há <b>' + c.pendentes.length + '</b> atualização(ões) da configuração ' +
       'ainda não aplicada(s) na planilha (versão ' + c.versao + ' de ' + c.ultima + '). Até aplicar, as telas mostram a configuração antiga.</span>' +
       '<button class="btn" data-acao="atualizarConfiguracao">Aplicar atualizações agora</button></div>'
-    : '';
+    : '');
+}
+
+/** Cartão "Arquivos do sistema": versão de cada arquivo do Apps Script e erros recentes. */
+function cartaoDiagnostico() {
+  return '<div class="card" id="card-diagnostico"><h2>Arquivos do sistema</h2>' +
+    '<p class="ajuda">Confere se cada arquivo colado no Apps Script está na versão do pacote mais recente.</p>' +
+    '<div id="diag-arquivos"><div class="carregando">Verificando…</div></div>' +
+    '<button class="btn sec" data-acao="verificarArquivos" style="margin-top:10px">' + ic('atualizar', 15) + 'Verificar de novo</button>' +
+    '<h3 style="margin-top:18px">Erros recentes</h3><p class="ajuda">O código aparece para o usuário na mensagem de erro; o detalhe técnico fica na aba LogErros da planilha.</p>' +
+    '<div id="diag-erros"><div class="carregando">Carregando…</div></div></div>';
+}
+
+function carregarDiagnostico() {
+  var rotulo = { OK: 'Em dia', DIFERENTE: 'Desatualizado', FALTANDO: 'Faltando', SOBRANDO: 'Não faz parte do pacote' };
+  api('verificarArquivos').then(function (r) {
+    var el = $('#diag-arquivos');
+    if (!el) return;
+    var probl = r.arquivos.filter(function (a) { return a.situacao !== 'OK'; });
+    el.innerHTML = '<p>' + (r.ok ? '<span style="color:var(--verde)">' + ic('check', 15) + '</span> ' : ic('alerta', 15) + ' ') + esc(r.resumo) + '</p>' +
+      (probl.length ? '<table><tr><th>Arquivo</th><th>Situação</th></tr>' + probl.map(function (a) {
+        return '<tr><td>' + esc(a.nome) + '</td><td>' + esc(rotulo[a.situacao] || a.situacao) + '</td></tr>';
+      }).join('') + '</table>' : '') +
+      (r.pacote ? '<p class="ajuda">Pacote ' + esc(r.pacote) + '</p>' : '');
+    S.ctx.arquivosDesatualizados = r.arquivos.filter(function (a) { return /\.gs$/.test(a.nome) && a.situacao !== 'OK'; }).map(function (a) { return a.nome; });
+    avisoConfiguracao();
+  }).catch(function (e) { var el = $('#diag-arquivos'); if (el) el.innerHTML = '<p>' + esc(e.message) + '</p>'; });
+  api('errosRecentes').then(function (lista) {
+    var el = $('#diag-erros');
+    if (!el) return;
+    el.innerHTML = lista.length ? '<table><tr><th>Código</th><th>Quando</th><th>Usuário</th><th>Operação</th><th>Mensagem técnica</th></tr>' + lista.map(function (x) {
+      return '<tr><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.dataHora) + '</td><td>' + esc(nomeUsuario(x.usuario)) + '</td><td>' + esc(x.operacao) +
+        '</td><td>' + esc(x.mensagem) + '</td></tr>';
+    }).join('') + '</table>' : '<p class="ajuda">' + ic('check', 14) + ' Nenhum erro registrado.</p>';
+  }).catch(function (e) { var el = $('#diag-erros'); if (el) el.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 }
 
 function cartaoAtualizacoes() {
@@ -52,7 +92,8 @@ function vAdmin() {
       '<p style="margin-top:18px">Se "Gerar a partir do modelo" não funcionar, teste a geração e veja o erro exato de cada passo:</p>' +
       '<button class="btn sec" data-acao="testarGeracao">' + ic('doc', 15) + 'Testar geração de documento</button>' +
       '<div id="log-teste-doc" class="oculto" style="margin-top:10px"></div>' +
-      '<p class="ajuda">Versão ' + esc(S.ctx.versao) + '</p></div>' + cartaoAtualizacoes() + '</div>');
+      '<p class="ajuda">Versão ' + esc(S.ctx.versao) + '</p></div>' + cartaoAtualizacoes() + cartaoDiagnostico() + '</div>');
+    carregarDiagnostico();
   });
 }
 </script>

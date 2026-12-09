@@ -411,3 +411,5 @@ var DocumentoService = {
     return d;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['21_DocumentoService.gs'] = '63fa4a651e'; // gerado por tools/versoes.js

@@ -158,3 +158,5 @@ var AssinaturaService = {
     return l.length > 0 && l.every(function (x) { return x.status === 'ASSINADO'; });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['26_AssinaturaService.gs'] = 'ecac401c82'; // gerado por tools/versoes.js

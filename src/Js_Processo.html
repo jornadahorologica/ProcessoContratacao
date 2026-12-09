@@ -1,3 +1,4 @@
+<!-- versao-arquivo: Js_Processo.html b0b8ca77f5 -->
 <script>
 /* Js_Processo — Processo: cabeçalho, barra de fases, linha do tempo e área de trabalho da etapa. */
 // ------------------------------------------------------------------ DETALHE DO PROCESSO
@@ -107,11 +108,11 @@ function abaFluxo(alvo) {
   alvo.innerHTML = '<div class="fluxo"><div class="card timeline"><h2>Etapas</h2>' + tl + '</div>' +
     '<div id="area-trabalho">' + (S.tarefaId || S.etapaFutura ? '<div class="carregando">Carregando etapa…</div>' : '<div class="card vazio">Selecione uma etapa.</div>') + '</div></div>';
   if (S.etapaFutura) {
-    if (S.tar && S.tar.tarefa && !S.tar.tarefa.id && S.tar.etapa.codigo === S.etapaFutura) return renderTrabalho();
+    if (S.tar && S.tar.tarefa && !S.tar.tarefa.id && S.tar.etapa.codigo === S.etapaFutura && !S.tar._alterado) return renderTrabalho();
     return carregarEtapaFutura(S.etapaFutura);
   }
   if (!S.tarefaId) return;
-  if (S.tar && S.tar.tarefa && S.tar.tarefa.id === S.tarefaId) return renderTrabalho(); // já veio na resposta
+  if (S.tar && S.tar.tarefa && S.tar.tarefa.id === S.tarefaId && !S.tar._alterado) return renderTrabalho(); // já veio na resposta
   return carregarTarefa(S.tarefaId);
 }
 

@@ -26,3 +26,5 @@ var Condicao = {
     });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['05_Condicao.gs'] = '7254e50049'; // gerado por tools/versoes.js

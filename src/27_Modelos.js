@@ -379,3 +379,5 @@ var Modelos = {
     return r;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = '6b88b2382c'; // gerado por tools/versoes.js

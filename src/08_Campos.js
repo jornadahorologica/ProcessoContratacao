@@ -384,3 +384,5 @@ var Campos = {
     return { valor: v, origem: 'Preenchido a partir de: ' + this._rotuloOrigem(['contratadaEtice'], proc, vars, ctx) };
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['08_Campos.gs'] = 'a09fc2776a'; // gerado por tools/versoes.js

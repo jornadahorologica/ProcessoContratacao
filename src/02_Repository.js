@@ -43,7 +43,7 @@ var Db = {
   aba: function (nome) {
     if (!this._sheets[nome]) {
       var sh = this.planilha().getSheetByName(nome);
-      if (!sh) throw new Error('Aba "' + nome + '" não encontrada no banco de dados. Clique em Administração > Aplicar atualizações.');
+      if (!sh) throw Utils.erro('Aba "' + nome + '" não encontrada no banco de dados. Clique em Administração > Aplicar atualizações.');
       this._sheets[nome] = sh;
     }
     return this._sheets[nome];
@@ -389,3 +389,5 @@ function repo(nome) {
   if (!_repos[nome]) _repos[nome] = new Repo(nome);
   return _repos[nome];
 }
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['02_Repository.gs'] = '2d801db119'; // gerado por tools/versoes.js

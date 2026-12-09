@@ -209,3 +209,5 @@ var TextoRico = {
     });
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['09_TextoRico.gs'] = 'ff1e8e73ba'; // gerado por tools/versoes.js

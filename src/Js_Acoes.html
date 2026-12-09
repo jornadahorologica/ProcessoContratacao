@@ -1,3 +1,4 @@
+<!-- versao-arquivo: Js_Acoes.html 48e80b3297 -->
 <script>
 /* Js_Acoes — Ações: o que cada botão/campo faz (cliques, alterações, teclado). */
 // ------------------------------------------------------------------ AÇÕES (cliques)
@@ -66,6 +67,10 @@ var ACOES = {
       campo: { tipo: 'textarea', rotulo: 'Motivo', obrigatorio: true }, ok: cfg.ok, classeOk: cfg.classe, cancelar: 'Voltar' })
       .then(function (motivo) { if (motivo) acaoTela('alterarStatusProcesso', [S.procId, d.status, motivo], 'Status do processo alterado.'); });
   },
+  verificarArquivos: function () {
+    $('#diag-arquivos').innerHTML = '<div class="carregando">Verificando…</div>';
+    carregarDiagnostico();
+  },
   salvarProcesso: function () {
     acaoTela('atualizarProcesso', [S.procId, valoresForm($('#form-dados'))], 'Dados salvos.');
   },
@@ -92,6 +97,7 @@ var ACOES = {
     var linhas = $$('tr.linha-tab', box);
     if (linhas.length > 1) el.closest('tr').remove();
     else $$('input, textarea, select', linhas[0]).forEach(function (x) { x.value = ''; });
+    Autosalvar.marcar(box);
   },
   registrarEnvio: function () {
     acaoTela('registrarEnvio', [S.tarefaId, $('#env-ref').value, $('#env-data').value], 'Envio registrado.');

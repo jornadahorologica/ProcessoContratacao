@@ -19,6 +19,7 @@ var API = {
       metodosMapa: PesquisaPrecoService.METODOS,
       responsavelTecnicoPadrao: APP.RESPONSAVEL_TECNICO_PADRAO,
       configuracao: u.papel === PAPEIS.ADMIN ? Migracoes.situacao() : null,
+      arquivosDesatualizados: u.papel === PAPEIS.ADMIN ? VerificacaoArquivos.scriptsDesatualizados() : [],
       assinaturasPorTipo: (ConfigService.carregar().cfg_Assinaturas || []).reduce(function (m, a) {
         (m[a.tipoDocumento] = m[a.tipoDocumento] || []).push({ ordem: a.ordem, signatario: a.signatario, cargo: a.cargo });
         return m;
@@ -45,9 +46,9 @@ var API = {
 
   abrirTarefa: ['L', function (id) { return ProcessoService.abrirTarefa(id); }],
   abrirEtapa: ['L', function (processoId, etapa) { return ProcessoService.abrirEtapaFutura(processoId, etapa); }],
-  salvarCamposEtapa: ['E', function (processoId, etapa, valores) { return ProcessoService.salvarCamposEtapa(processoId, etapa, valores); }],
+  salvarCamposEtapa: ['E', function (processoId, etapa, valores, auto) { return ProcessoService.salvarCamposEtapa(processoId, etapa, valores, auto); }],
   marcarChecklistEtapa: ['E', function (processoId, etapa, itemId, marcado) { return ProcessoService.marcarChecklistEtapa(processoId, etapa, itemId, marcado); }],
-  salvarCampos: ['E', function (id, valores) { return ProcessoService.salvarCampos(id, valores); }],
+  salvarCampos: ['E', function (id, valores, auto) { return ProcessoService.salvarCampos(id, valores, auto); }],
   marcarChecklist: ['E', function (id, itemId, marcado) { return ProcessoService.marcarChecklist(id, itemId, marcado); }],
   registrarEnvio: ['E', function (id, ref, data) { Workflow.registrarEnvio(id, ref, data); return true; }],
   registrarRetorno: ['E', function (id, ref, data) { Workflow.registrarRetorno(id, ref, data); return true; }],
@@ -101,7 +102,9 @@ var API = {
   testarGeracaoDocumento: ['A', function () { return DocumentoService.testarGeracao(); }],
   recarregarConfig: ['A', function () { ConfigService.limparCache(); return true; }],
   situacaoConfiguracao: ['A', function () { return Migracoes.situacao(); }],
-  atualizarConfiguracao: ['A', function () { return atualizarConfiguracao_(); }]
+  atualizarConfiguracao: ['A', function () { return atualizarConfiguracao_(); }],
+  verificarArquivos: ['A', function () { return VerificacaoArquivos.verificar(); }],
+  errosRecentes: ['A', function () { return LogErros.recentes(30); }]
 };
 
 var NIVEIS_ESCRITA = { E: true, G: true, A: true };
@@ -109,7 +112,8 @@ var NIVEIS_ESCRITA = { E: true, G: true, A: true };
 /** Abas lidas numa única chamada no início de cada operação (com o serviço avançado). */
 var TABELAS_OPERACAO = ['Processos', 'Tarefas', 'Variaveis', 'Documentos', 'Assinaturas', 'PesquisaPrecos', 'Diligencias'];
 var SEM_PRECARGA = { contexto: true, recarregarConfig: true, situacaoConfiguracao: true, atualizarConfiguracao: true,
-  listarUsuarios: true, salvarUsuario: true, historicoProcesso: true, concederAcessoDrive: true, testarGeracaoDocumento: true };
+  listarUsuarios: true, salvarUsuario: true, historicoProcesso: true, concederAcessoDrive: true, testarGeracaoDocumento: true,
+  verificarArquivos: true, errosRecentes: true };
 
 /**
  * Ponto de entrada único do front-end. Retorna JSON (string) no formato
@@ -140,7 +144,8 @@ function apiCall(metodo, args, tela) {
     var dados = NIVEIS_ESCRITA[nivel] ? Utils.comLock(exec) : exec();
     return JSON.stringify({ ok: true, data: dados === undefined ? null : dados });
   } catch (e) {
-    if (!e.negocio) console.error('apiCall(' + metodo + '): ' + (e.stack || e));
-    return JSON.stringify({ ok: false, erro: e.message || String(e) });
+    return JSON.stringify({ ok: false, erro: Utils.mensagemErro(e, metodo) });
   }
 }
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['90_Api.gs'] = 'e16bd32f10'; // gerado por tools/versoes.js

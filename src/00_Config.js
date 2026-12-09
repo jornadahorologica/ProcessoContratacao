@@ -160,7 +160,9 @@ var SCHEMA = {
     'observacao', 'criadoEm', 'criadoPor', 'motivoDescarte'],
   Diligencias: ['id', 'processoId', 'numeroDespacho', 'origem', 'assunto', 'recebidoEm', 'prazo',
     'status', 'respondidoEm', 'documentoId', 'resposta', 'criadoEm', 'criadoPor'],
-  Historico: ['id', 'processoId', 'tarefaId', 'dataHora', 'usuario', 'acao', 'detalhe']
+  Historico: ['id', 'processoId', 'tarefaId', 'dataHora', 'usuario', 'acao', 'detalhe'],
+  // Erros inesperados (código mostrado ao usuário → detalhe técnico). Gravada direto, fora da transação.
+  LogErros: ['codigo', 'dataHora', 'usuario', 'operacao', 'mensagem', 'detalhe']
 };
 
 /** Abas de configuração (lidas em bloco e guardadas em cache). */
@@ -172,3 +174,5 @@ var TABELAS_CONFIG = ['cfg_Fluxos', 'cfg_Etapas', 'cfg_Transicoes', 'cfg_Campos'
  * lista das unidades para "Setor demandante" / "Unidade demandante". O valor gravado é UNI_Sigla.
  */
 var ABA_UNIDADES = { nome: 'Unidades Demandantes', sigla: 'UNI_Sigla', descricao: 'UNI_Descricao' };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['00_Config.gs'] = '4cd0065424'; // gerado por tools/versoes.js

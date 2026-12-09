@@ -227,3 +227,5 @@ var Seed = {
     return resumo;
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['80_Seed.gs'] = 'c7c86e762a'; // gerado por tools/versoes.js

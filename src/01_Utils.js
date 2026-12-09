@@ -57,7 +57,7 @@ var Utils = {
   comLock: function (fn) {
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(30000)) {
-      throw new Error('O sistema está ocupado processando outra operação. Tente novamente em instantes.');
+      throw Utils.erro('O sistema está ocupado processando outra operação. Tente novamente em instantes.');
     }
     try {
       return fn();
@@ -76,6 +76,33 @@ var Utils = {
     var e = new Error(msg);
     e.negocio = true;
     return e;
+  },
+
+  /**
+   * Mensagem para o usuário: erros de negócio (Utils.erro) como estão; erros inesperados
+   * viram um texto compreensível com um código — o detalhe técnico vai para a aba LogErros.
+   */
+  mensagemErro: function (e, operacao) {
+    if (e && e.negocio) return e.message;
+    var codigo = typeof LogErros !== 'undefined' ? LogErros.registrar(e, operacao) : '';
+    var t = String((e && e.message) || e || '');
+    var msg;
+    if (/permiss|autoriza|authoriz|access denied|acesso negado|not have access|não tem acesso/i.test(t)) {
+      msg = 'Sem permissão ou autorização para acessar o Google Drive/Docs. Confira o compartilhamento ou avise o administrador';
+    } else if (/no item with the given id|not found|could not be found|não (foi )?encontrad/i.test(t)) {
+      msg = 'Um arquivo ou pasta do Google Drive usado nesta operação não foi encontrado (pode ter sido excluído ou movido). Avise o administrador';
+    } else if (/too many times|exceeded maximum execution|timed out|tempo limite|quota|rate limit|service unavailable|indisponível|try again later/i.test(t)) {
+      msg = 'O Google demorou para responder ou atingiu um limite de uso. Aguarde alguns instantes e tente de novo';
+    } else {
+      msg = 'Ocorreu um erro inesperado no sistema. Tente de novo; se continuar, avise o administrador';
+    }
+    msg += codigo ? ' (código ' + codigo + ').' : '.';
+    // Causa comum depois de uma atualização manual: algum arquivo do Apps Script ficou na versão antiga
+    try {
+      var velhos = typeof VerificacaoArquivos !== 'undefined' ? VerificacaoArquivos.scriptsDesatualizados() : [];
+      if (velhos.length) msg += ' Atenção: arquivo(s) do sistema desatualizado(s): ' + velhos.slice(0, 5).join(', ') + (velhos.length > 5 ? '…' : '') + '.';
+    } catch (x) { /* verificação indisponível */ }
+    return msg;
   },
 
   MESES: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
@@ -130,3 +157,5 @@ var Utils = {
     return partes.length ? partes.join(' e ') : 'zero real';
   }
 };
+
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['01_Utils.gs'] = '1917a275ac'; // gerado por tools/versoes.js

@@ -949,7 +949,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.ctx.DocumentApp.create = () => { throw new Error('Sem autorização para o Google Docs'); };
   const r = env.ok('concluirTarefa', dfd.id, '');
   env.ctx.DocumentApp.create = criar;
-  assert.match(r.aviso, /Sem autorização para o Google Docs/);
+  assert.match(r.aviso, /Sem permissão ou autorização para acessar o Google Drive\/Docs\. .*\(código [0-9A-F]{6}\)/);
   assert.deepStrictEqual(ativas(env, p.id), ['CONSULTA_ETICE']);
 
   // Instrução: o DFD sem assinaturas aparece como pendente, com os signatários
@@ -1408,6 +1408,56 @@ teste('Documentos padrão como link (migração 17): Portaria 94 e GN-2349-15 (B
   env.novaExecucao();
   env.ok('excluirDocumento', docs[0].id);
   assert.ok(!env.estado.arquivos[arq.getId()].lixeira);
+});
+
+teste('Versão dos arquivos, erros com código e salvamento automático', () => {
+  // Assinaturas geradas por tools/versoes.js em dia (rode "node tools/versoes.js" depois de editar src/)
+  assert.deepStrictEqual(require('../tools/versoes.js').verificar(), [], 'assinaturas de versão desatualizadas: rode node tools/versoes.js');
+
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  // Todos os arquivos (.gs e .html) na versão do manifesto
+  let v = env.ok('verificarArquivos');
+  assert.ok(v.ok, JSON.stringify(v.arquivos.filter((a) => a.situacao !== 'OK')));
+  assert.ok(v.arquivos.some((a) => a.nome === 'Js_Base.html') && v.arquivos.some((a) => a.nome === '01_Utils.gs'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').arquivosDesatualizados)), []);
+  // Arquivo antigo colado no editor: apontado na verificação, no contexto e nas mensagens de erro
+  const certo = S.VERSAO_ARQUIVOS['01_Utils.gs'];
+  S.VERSAO_ARQUIVOS['01_Utils.gs'] = 'antigo';
+  delete S.VERSAO_ARQUIVOS['27_Modelos.gs'];
+  v = env.ok('verificarArquivos');
+  assert.ok(!v.ok);
+  assert.deepStrictEqual(v.arquivos.filter((a) => a.situacao !== 'OK').map((a) => a.nome + ':' + a.situacao), ['01_Utils.gs:DIFERENTE', '27_Modelos.gs:FALTANDO']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').arquivosDesatualizados)), ['01_Utils.gs', '27_Modelos.gs']);
+
+  // Erro inesperado: mensagem compreensível + código; detalhe técnico na aba LogErros
+  const painel = S.ProcessoService.painel;
+  S.ProcessoService.painel = () => { throw new TypeError('Utils.dataExtenso is not a function'); };
+  const msg = env.falha('painel');
+  S.ProcessoService.painel = painel;
+  assert.match(msg, /^Ocorreu um erro inesperado no sistema\. .*\(código ([0-9A-F]{6})\)\./);
+  assert.doesNotMatch(msg, /is not a function/);
+  assert.match(msg, /desatualizado\(s\): 01_Utils\.gs, 27_Modelos\.gs\./);
+  const codigo = msg.match(/código ([0-9A-F]{6})/)[1];
+  const log = env.ok('errosRecentes');
+  assert.strictEqual(log[0].codigo, codigo);
+  assert.strictEqual(log[0].operacao, 'painel');
+  assert.strictEqual(log[0].mensagem, 'Utils.dataExtenso is not a function');
+  // Erros de negócio continuam como estão (sem código)
+  assert.strictEqual(env.falha('excluirProcesso', 'nao-existe', 'x').indexOf('código'), -1);
+  S.VERSAO_ARQUIVOS['01_Utils.gs'] = certo;
+
+  // Salvamento automático: grava os dados sem encher o histórico
+  const p = env.ok('criarProcesso', { titulo: 'Auto', objeto: 'Serviços de TI' });
+  concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1/2026', dataAberturaSuite: '2026-12-01', naturezaObjeto: 'Serviço' });
+  const dfd = tarefaAberta(env, p.id, 'DFD');
+  const antes = env.ok('historicoProcesso', p.id).length;
+  env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Rascunho automático' }, true);
+  assert.strictEqual(env.ok('historicoProcesso', p.id).length, antes, 'automático: sem registro no histórico');
+  assert.match(env.ok('detalharProcesso', p.id).variaveis.descricaoNecessidade, /Rascunho automático/);
+  env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Salvo pelo botão' });
+  assert.strictEqual(env.ok('historicoProcesso', p.id).length, antes + 1, 'botão "Salvar dados": registra');
 });
 
 teste('Excluir processo (criador, Daniel ou ADMIN) e excluir documento anexado errado', () => {
