@@ -315,6 +315,8 @@ function montarHtml() {
   await esperarCarregar();
   await page.waitForSelector('#bloco-cot .ajuda:has-text("Descartada: Preço fora da média do mercado")');
   // Proposta de um fornecedor: dados uma vez e o preço de cada código de item
+  await page.$eval('details.proposta', (d) => d.scrollIntoView({ block: 'center' }));
+  await foto('21-proposta-fechada');
   await page.click('#bloco-cot summary:has-text("Registrar proposta")');
   const linhasProp = '#form-prop tr.linha-prop';
   if ((await page.$$(linhasProp)).length !== 2) throw new Error('A proposta deveria listar os 2 códigos de item');

@@ -252,7 +252,7 @@ teste('Solicitação externa (consulta ETICE): envio → aguardando retorno → 
   assert.strictEqual(env.ok('painel').indicadores.aguardandoRetorno, 1);
   assert.match(env.falha('concluirTarefa', t.id, ''), /retorno/);
   env.ok('registrarRetorno', t.id, 'Parecer ETICE', '2026-11-05');
-  assert.deepStrictEqual(env.ok('concluirTarefa', t.id, ''), { aviso: null });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('concluirTarefa', t.id, ''))), { aviso: null, incluidos: [] });
   assert.deepStrictEqual(ativas(env, p.id), ['ETP']);
   const docs = env.ok('detalharProcesso', p.id).documentos.filter((d) => d.tipoCodigo === 'CONSULTA_ETICE');
   assert.deepStrictEqual(docs.map((d) => d.origem + ':' + d.status), ['ANEXADO:FINAL']);
@@ -350,8 +350,8 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.strictEqual(txt(wPr.valores.objetoPreReserva), 'Serviços de TI');
   assert.strictEqual(wPr.valores.regiaoPreReserva, 'GRANDE FORTALEZA');
   assert.match(wPr.automaticos.modalidadeLicitacao, /Elaborar ETP/);
-  assert.deepStrictEqual(wPr.pendencias.filter((x) => /Preencha/.test(x)),
-    ['Preencha o campo "Ordenador de despesa"']);
+  assert.deepStrictEqual(wPr.pendencias.filter((x) => /Preencha/.test(x)), []);
+  assert.strictEqual(wPr.valores.ordenadorDespesa, 'Guilherme França Moraes', 'ordenador de despesa = Secretário');
   assert.strictEqual(wPr.valores.tipoPreReserva, '01 – AQUISIÇÕES (BENS E SERVIÇOS)', 'aquisição já marcada');
   assert.ok(!wPr.campos.some((c) => c.chave === 'acaoOrcamentaria'), 'ação orçamentária = dotação');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago Barcelos dos Santos'], 'só a COTIC assina');
@@ -672,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '14');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '15');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 14);
+  assert.strictEqual(ctx.configuracao.versao, 15);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -1235,13 +1235,13 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.novaExecucao();
   const ctx = env.ok('contexto');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.setores)), []);
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15]);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('listarSetores'))), []);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 14);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 15);
   assert.ok(env.ok('contexto').setores.includes('CESOP'));
 });
 
@@ -1293,6 +1293,42 @@ teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o
   const ger = env.estado.docs[env.ok('gerarDocumento', p.id, 'ETP', '').fileId];
   const tx = ger.paragrafos.map((x) => x.texto);
   assert.deepStrictEqual(tx.slice(0, 3), ['13) POSICIONAMENTO', 'Complemento do usuário.', 'favorável pela necessidade da contratação de objeto X para a SEFAZ/CE.']);
+});
+
+teste('Ajustes do PO (migração 15): Portaria 94 automática, ordenador de despesa e necessidade do TR sem o objeto', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  assert.strictEqual(S.ConfigService.tipoDocumento('PORTARIA_94').arquivoPadraoId, '1hAas457OZiTREnsKBoeaYRVcxpQe28bl');
+  // No teste, a Portaria é um arquivo do Drive simulado
+  const portaria = env.estado.criarDoc('Portaria servico continuado 094_2024 Item XXIII', ['Portaria 94']);
+  S.repo('cfg_DocumentosTipo').atualizar('PORTARIA_94', { arquivoPadraoId: portaria.getId() });
+  S.Db.gravar();
+  S.ConfigService.limparCache();
+  env.novaExecucao();
+
+  const p = ateParalelo(env, 'M15');
+  const nat = tarefaAberta(env, p.id, 'NATUREZA');
+  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM' });
+  const r = env.ok('concluirTarefa', nat.id, '');
+  assert.strictEqual(r.aviso, null);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.incluidos)), ['Portaria nº 94/2024 (serviço continuado)']);
+  const det = env.ok('detalharProcesso', p.id);
+  const docs = det.documentos.filter((d) => d.tipoCodigo === 'PORTARIA_94');
+  assert.deepStrictEqual(docs.map((d) => d.status + ':' + d.nome), ['FINAL:Portaria servico continuado 094_2024 Item XXIII']);
+  assert.notStrictEqual(docs[0].fileId, portaria.getId(), 'cópia na pasta do processo (o original fica onde está)');
+  assert.ok(det.instrucao.find((i) => i.codigo === 'PORTARIA_94').ok, 'instrução: Portaria já incluída');
+
+  // Necessidade do TR ainda igual ao objeto (cópia automática antiga) é limpa pela migração
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p.id, { trNecessidade: '<p>' + det.processo.objeto + '</p>', 'auto.trNecessidade': '<p>' + det.processo.objeto + '</p>' }, 'TR');
+  S.Db.gravar();
+  env.estado.props.CFG_VERSAO = '14';
+  env.novaExecucao();
+  S.Migracoes.executar();
+  const v = env.ok('detalharProcesso', p.id).variaveis;
+  assert.ok(!v.trNecessidade && v['auto.trNecessidade'] === undefined);
+  assert.strictEqual(env.ok('detalharProcesso', p.id).documentos.filter((d) => d.tipoCodigo === 'PORTARIA_94').length, 1, 'não duplica');
 });
 
 // ------------------------------------------------------------------ execução

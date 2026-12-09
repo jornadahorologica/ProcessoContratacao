@@ -58,6 +58,16 @@ var Workflow = {
       Historico.registrar(proc.id, t.id, 'DOCUMENTO_FALHA', aviso);
     }
 
+    var incluidos = [];
+    try {
+      incluidos = DocumentoService.incluirArquivosPadrao(proc, t);
+    } catch (e) {
+      console.error('Inclusão de documento padrão (' + etapa.codigo + '): ' + (e.stack || e));
+      aviso = (aviso ? aviso + ' ' : '') + 'A etapa foi concluída, mas um documento padrão (ex.: Portaria nº 94/2024) não pôde ser ' +
+        'incluído automaticamente: ' + (e.message || e) + '. Anexe-o na instrução processual.';
+      Historico.registrar(proc.id, t.id, 'DOCUMENTO_FALHA', aviso);
+    }
+
     var u = Auth.usuario();
     repo('Tarefas').atualizar(t.id, {
       status: STATUS_TAREFA.CONCLUIDA,
@@ -69,7 +79,7 @@ var Workflow = {
     this._passos = 0;
     this._seguir(proc, t, etapa);
     this.atualizarFase(proc.id);
-    return { aviso: aviso };
+    return { aviso: aviso, incluidos: incluidos };
   },
 
   devolver: function (tarefaId, destinoCodigo, motivo) {

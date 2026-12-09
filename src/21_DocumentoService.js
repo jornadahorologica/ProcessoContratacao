@@ -188,6 +188,34 @@ var DocumentoService = {
   },
 
   /**
+   * Documentos fixos (cfg_DocumentosTipo.arquivoPadraoId, ex.: Portaria nº 94/2024 para serviço
+   * continuado): quando a condição do tipo passa a valer e o processo ainda não tem documento
+   * desse tipo, uma cópia do arquivo é colocada na pasta do processo, já como FINAL.
+   * Devolve os nomes dos tipos incluídos.
+   */
+  incluirArquivosPadrao: function (proc, tarefa) {
+    var vars = Variaveis.mapa(proc.id);
+    var docs = repo('Documentos').onde({ processoId: proc.id });
+    var self = this;
+    var incluidos = [];
+    ConfigService.tiposDocumento().forEach(function (t) {
+      if (!t.arquivoPadraoId || !Condicao.avaliar(t.condicao, vars)) return;
+      if (docs.some(function (d) { return d.tipoCodigo === t.codigo; })) return;
+      var orig = DriveApp.getFileById(t.arquivoPadraoId);
+      var copia = orig.makeCopy(orig.getName(), DriveService.pastaDoTipo(proc, t.codigo));
+      repo('Documentos').inserir({
+        processoId: proc.id, tarefaId: tarefa ? tarefa.id : '', etapaCodigo: tarefa ? tarefa.etapaCodigo : '',
+        tipoCodigo: t.codigo, nome: copia.getName(), fileId: copia.getId(), url: copia.getUrl(),
+        mimeType: copia.getMimeType(), origem: 'VINCULADO', status: self.STATUS.FINAL,
+        versao: self._proximaVersao(proc.id, t.codigo), criadoEm: Utils.agora(), criadoPor: Auth.email()
+      });
+      Historico.registrar(proc.id, tarefa ? tarefa.id : '', 'DOCUMENTO_VINCULADO', t.nome + ': incluído automaticamente (' + copia.getName() + ')');
+      incluidos.push(t.nome);
+    });
+    return incluidos;
+  },
+
+  /**
    * Ao concluir a etapa: gera o documento que será assinado no SUITE, se ainda
    * não houver um atualizado (ou anexado/assinado). Retorna o documento gerado ou null.
    */

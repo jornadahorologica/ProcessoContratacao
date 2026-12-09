@@ -124,6 +124,7 @@ var ACOES = {
         acaoTela('concluirTarefa', [S.tarefaId, $('#obs-concluir').value], null, { auto: true }).then(function (r) {
           var atual = S.tar && S.tar.ativa ? S.tar.etapa.nome : '';
           toast(atual ? 'Agora em: ' + atual : 'O processo seguiu no fluxo.', false, '“' + nome + '” concluída');
+          if (r && r.incluidos && r.incluidos.length) toast('Incluído no processo (aba Documentos): ' + r.incluidos.join(', ') + '.', false, 'Documento incluído automaticamente');
           if (r && r.aviso) toast(r.aviso, true, 'Documento não gerado');
         });
       });

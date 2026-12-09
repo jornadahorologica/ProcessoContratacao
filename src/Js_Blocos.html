@@ -393,7 +393,7 @@ function linhaProposta(i, livre) {
 function formProposta(w, aberto) {
   var d = itensDaProposta(w);
   var novo = { item: '', descricao: '', unidade: d.unidadeDfd, quantidade: d.qtdDfd };
-  return '<details style="margin-top:10px"' + (aberto ? ' open' : '') + '><summary><b>+ Registrar proposta de um fornecedor</b></summary><div id="form-prop">' +
+  return '<details class="proposta"' + (aberto ? ' open' : '') + '><summary class="btn" title="Abre o formulário da proposta">+ Registrar proposta de um fornecedor</summary><div id="form-prop">' +
     '<div class="linha"><div><label>Fornecedor / órgão <span class="obrig">*</span></label><input name="fornecedor"></div>' +
     '<div><label>CNPJ</label><input name="cnpj"></div>' +
     '<div><label>Fonte</label><select name="fonte">' + (w.fontes || []).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div></div>' +

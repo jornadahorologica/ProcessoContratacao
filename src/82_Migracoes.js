@@ -803,6 +803,52 @@ var Migracoes = {
           ajuda: 'Opcional. Este texto entra no início do item 13, antes do texto padrão (viabilidade, meio da solução e, com BID, a GN-2349-15).'
         });
       }
+    },
+    {
+      versao: 15,
+      descricao: 'Ajustes do PO: necessidade do TR sem o objeto, ordenador de despesa preenchido (Secretário) e ' +
+        'Portaria nº 94/2024 incluída automaticamente quando o serviço é continuado',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        M.ajustarCampo(F, 'PRE_RESERVA', 'ordenadorDespesa', { valorPadrao: '[AUTO]Guilherme França Moraes' });
+
+        // Necessidade copiada do objeto (antes da migração 14) em DFD, ETP e TR: limpa enquanto o TR não foi concluído
+        var trConcluido = {};
+        repo('Tarefas').filtrar(function (t) { return t.etapaCodigo === 'TR' && t.status === 'CONCLUIDA'; })
+          .forEach(function (t) { trConcluido[t.processoId] = true; });
+        var porProc = {};
+        repo('Variaveis').todos().forEach(function (v) { (porProc[v.processoId] = porProc[v.processoId] || {})[v.chave] = v; });
+        var norm = function (x) { return TextoRico.texto(String(x || '')).replace(/\s+/g, ' ').trim().toLowerCase(); };
+        repo('Processos').todos().forEach(function (p) {
+          var vs = porProc[p.id];
+          if (!vs || trConcluido[p.id] || !norm(p.objeto)) return;
+          ['descricaoNecessidade', 'etpNecessidade', 'trNecessidade'].forEach(function (k) {
+            var v = vs[k], o = vs['auto.' + k];
+            if (!v || norm(v.valor) !== norm(p.objeto)) return;
+            if (k !== 'descricaoNecessidade' && (!o || String(o.valor) !== String(v.valor))) return; // texto do usuário
+            repo('Variaveis').atualizar(v.id, { valor: '' });
+            if (o) repo('Variaveis').remover(o.id);
+          });
+        });
+
+        // Portaria nº 94/2024: arquivo fixo copiado para o processo quando a natureza é continuada
+        var PORTARIA = '1hAas457OZiTREnsKBoeaYRVcxpQe28bl';
+        if (repo('cfg_DocumentosTipo').obter('PORTARIA_94')) {
+          repo('cfg_DocumentosTipo').atualizar('PORTARIA_94', { arquivoPadraoId: PORTARIA });
+        }
+        var etNat = repo('cfg_Etapas').obter(F + '.NATUREZA');
+        if (etNat && !/Portaria/.test(etNat.descricao || '')) {
+          repo('cfg_Etapas').atualizar(etNat.id, { descricao: (etNat.descricao ? etNat.descricao + ' ' : '') +
+            'Se for continuada, a Portaria nº 94/2024 é incluída automaticamente no processo ao concluir.' });
+        }
+        // Processos que já informaram natureza continuada: inclui agora (se o arquivo estiver acessível)
+        Db.gravar();
+        ConfigService.limparCache();
+        repo('Processos').todos().forEach(function (p) {
+          if (p.status !== STATUS_PROCESSO.EM_ANDAMENTO) return;
+          try { DocumentoService.incluirArquivosPadrao(p, null); } catch (e) { console.error('Portaria 94 (' + p.numero + '): ' + e); }
+        });
+      }
     }
   ]
 };

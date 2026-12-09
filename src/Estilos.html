@@ -269,6 +269,12 @@
   .campo-destacado { border-color: var(--azul) !important; box-shadow: 0 0 0 4px var(--azul-c) !important; }
   .rodape-etapa { display: flex; align-items: flex-end; gap: 12px; }
   .rodape-etapa .obs { flex: 1; } .rodape-etapa label { margin-top: 0; }
+  details.proposta { margin-top: 12px; }
+  details.proposta > summary { list-style: none; display: inline-flex; }
+  details.proposta > summary::-webkit-details-marker { display: none; }
+  details.proposta > summary::after { content: '▾'; margin-left: 8px; }
+  details.proposta[open] > summary::after { content: '▴'; }
+  details.proposta #form-prop { margin-top: 10px; }
   details.devolver { margin-top: 14px; border-top: 1px dashed var(--borda); padding-top: 12px; }
   details.devolver summary { cursor: pointer; color: var(--suave); font-weight: 600; }
   .info-linha { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--sup-2); margin-bottom: 8px; }

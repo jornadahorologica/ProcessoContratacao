@@ -133,7 +133,8 @@ var SCHEMA = {
   cfg_Assinaturas: ['id', 'tipoDocumento', 'ordem:n', 'signatario', 'cargo'],
   cfg_ChecklistItens: ['id', 'fluxoId', 'etapaCodigo', 'descricao', 'obrigatorio:b', 'ordem:n'],
   // soAnexo: o documento vem de fora (ex.: resposta da ETICE) — sem "Gerar a partir do modelo", só anexar/vincular.
-  cfg_DocumentosTipo: ['codigo', 'nome', 'pasta', 'modeloId', 'exigidoInstrucao:b', 'condicao', 'ordem:n', 'soAnexo:b'],
+  // arquivoPadraoId: arquivo fixo do Drive (ex.: Portaria nº 94/2024) copiado para o processo quando a condição do tipo passa a valer.
+  cfg_DocumentosTipo: ['codigo', 'nome', 'pasta', 'modeloId', 'exigidoInstrucao:b', 'condicao', 'ordem:n', 'soAnexo:b', 'arquivoPadraoId'],
   cfg_Pastas: ['id', 'fluxoId', 'nome', 'ordem:n'],
   cfg_Fases: ['codigo', 'nome', 'ordem:n'],
   cfg_Usuarios: ['email', 'nome', 'setor', 'papel', 'ativo:b'],
