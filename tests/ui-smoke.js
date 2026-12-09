@@ -414,6 +414,27 @@ function montarHtml() {
   await page.click('.tema [data-tema=claro]');
   if (await page.evaluate(() => document.documentElement.dataset.tema) !== 'claro') throw new Error('Tema claro não aplicado');
 
+  // Excluir processo pela lista: confirmação digitando o número
+  const pex = ok('criarProcesso', { titulo: 'Processo para excluir', objeto: 'Teste', naturezaObjeto: 'Bem' });
+  await page.goto('http://app.local/exec#/processos');
+  await page.reload();
+  const btnEx = '[data-acao=excluirProcesso][data-proc="' + pex.id + '"]';
+  await page.waitForSelector(btnEx);
+  await page.click(btnEx);
+  await page.waitForSelector('#dialogo #dlg-campo');
+  await page.fill('#dlg-campo', 'numero errado');
+  await page.click('#dialogo .pe .btn:last-child');
+  await page.waitForSelector('#dialogo.oculto', { state: 'attached' });
+  if (!(await page.$(btnEx))) throw new Error('Número errado não deveria excluir');
+  await page.click(btnEx);
+  await page.waitForSelector('#dialogo #dlg-campo');
+  await page.fill('#dlg-campo', pex.numero);
+  await foto('23-excluir-processo');
+  await page.click('#dialogo .pe .btn:last-child');
+  await page.waitForSelector('.toast:has-text("excluído")');
+  await esperarHash('#/processos');
+  await page.waitForFunction((id) => !document.querySelector('[data-acao=excluirProcesso][data-proc="' + id + '"]'), pex.id);
+
   // Atualização pendente da configuração: aviso + botão para o administrador
   api.estado.props.CFG_VERSAO = '2';
   await page.goto('http://app.local/exec#/admin');

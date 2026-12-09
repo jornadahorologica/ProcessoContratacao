@@ -223,6 +223,32 @@ var ACOES = {
     var abrir = secoes.some(function (x) { return !x.open; });
     secoes.forEach(function (x) { x.open = abrir; });
   },
+  /** Exclui o processo inteiro: confirmação digitando o número. */
+  excluirProcesso: function (d) {
+    Dialogo.abrir({ tipo: 'perigo', icone: 'lixo', titulo: 'Excluir o processo ' + d.numero + '?',
+      texto: 'Apaga o processo e tudo o que é dele (etapas, dados, documentos, cotações e histórico). A pasta no Drive vai para a lixeira ' +
+        '(recuperável por 30 dias). Os dados do sistema não podem ser recuperados.',
+      campo: { tipo: 'text', rotulo: 'Para confirmar, digite o número do processo (' + d.numero + ')', obrigatorio: true, placeholder: d.numero },
+      ok: 'Excluir definitivamente', classeOk: 'perigo cheio', iconeOk: 'lixo' })
+      .then(function (txt) {
+        if (txt === null || txt === undefined) return;
+        if (txt.trim() !== d.numero) { toast('O número digitado não confere: o processo não foi excluído.', true); return; }
+        ocupado(api('excluirProcesso', d.proc, txt.trim())).then(function (r) {
+          toast('Processo ' + r.numero + ' excluído.' + (r.pastaNaLixeira ? ' A pasta foi para a lixeira do Drive.' : ''), false, 'Processo excluído');
+          S.procId = null; S.det = null;
+          ir('processos');
+        });
+      });
+  },
+  /** Documento anexado/vinculado errado: exclui para anexar o correto. */
+  excluirDoc: function (d) {
+    var anexado = d.origem === 'ANEXADO';
+    Dialogo.abrir({ tipo: 'perigo', icone: 'lixo', titulo: 'Excluir “' + d.nome + '”?',
+      texto: anexado ? 'O documento sai do processo e o arquivo vai para a lixeira do Drive. Depois, anexe o arquivo correto.'
+        : 'O documento sai do processo; o arquivo vinculado continua no Drive, onde está. Depois, anexe ou vincule o correto.',
+      ok: 'Excluir', classeOk: 'perigo cheio', iconeOk: 'lixo' })
+      .then(function (ok) { if (ok) acaoTela('excluirDocumento', [d.doc], 'Documento excluído.'); });
+  },
   /** Anexo: assinatura de qualquer pessoa (ex.: documento recebido de outro órgão, assinado por quem não está na configuração). */
   assinaturaAnexo: function (d) {
     Dialogo.abrir({ tipo: 'sucesso', icone: 'assinar', titulo: 'Registrar assinatura no documento',

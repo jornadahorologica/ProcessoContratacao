@@ -39,6 +39,7 @@ var API = {
   telaProcesso: ['L', function (id, op) { return ProcessoService.tela(id, op); }],
   historicoProcesso: ['L', function (id) { return ProcessoService.historico(id); }, []],
   criarProcesso: ['E', function (dados) { return ProcessoService.criar(dados); }],
+  excluirProcesso: ['E', function (id, confirmacao) { return ProcessoService.excluir(id, confirmacao); }],
   atualizarProcesso: ['E', function (id, dados) { return ProcessoService.atualizar(id, dados); }],
   alterarStatusProcesso: ['G', function (id, status, motivo) { return ProcessoService.alterarStatus(id, status, motivo); }],
 
@@ -64,6 +65,7 @@ var API = {
   alterarStatusDocumento: ['E', function (id, status) { return DocumentoService.alterarStatus(id, status); }],
   enviarParaAssinatura: ['E', function (documentoId) { return AssinaturaService.enviar(documentoId); }],
   registrarAssinatura: ['E', function (assinaturaId, data) { return AssinaturaService.registrar(assinaturaId, data); }],
+  excluirDocumento: ['E', function (documentoId) { return DocumentoService.excluir(documentoId); }],
   assinaturaAnexo: ['E', function (documentoId, dados) { return AssinaturaService.registrarNoAnexo(documentoId, dados); }],
   assinarNoSuite: ['E', function (processoId, tipo, tarefaId, data, ordens) { return AssinaturaService.assinarNoSuite(processoId, tipo, tarefaId, data, ordens); }],
 

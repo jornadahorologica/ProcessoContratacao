@@ -289,6 +289,31 @@ Repo.prototype.remover = function (chave) {
   return true;
 };
 
+/**
+ * Remove todos os registros que atendem ao filtro, apagando as linhas da
+ * planilha em blocos contíguos (de baixo para cima). Devolve a quantidade.
+ */
+Repo.prototype.removerVarios = function (pred) {
+  this._carregar();
+  var self = this;
+  var linhas = this._linhas.filter(pred).map(function (o) { return self._indice[o[self.chave]]; }).filter(Boolean);
+  if (!linhas.length) return 0;
+  Db.gravar(); // grava pendências antes de deslocar as linhas
+  linhas.sort(function (a, b) { return b - a; });
+  var aba = Db.aba(this.nome);
+  var i = 0;
+  while (i < linhas.length) {
+    var fim = linhas[i], ini = fim;
+    while (i + 1 < linhas.length && linhas[i + 1] === ini - 1) { ini = linhas[++i]; }
+    aba.deleteRows(ini, fim - ini + 1);
+    i++;
+  }
+  this._linhas = null;
+  this._indice = null;
+  this._porChave = null;
+  return linhas.length;
+};
+
 // ------------------------------------------------------------------ gravação em lote
 /** Intervalos A1 com as linhas alteradas (agrupa linhas próximas num só intervalo). */
 Repo.prototype._intervalosAlterados = function () {

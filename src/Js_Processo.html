@@ -28,6 +28,9 @@ function renderProcesso() {
       '<button class="btn perigo" data-acao="statusProcesso" data-status="CANCELADO">Cancelar</button>' :
     p.status === 'SUSPENSO' ? '<button class="btn" data-acao="statusProcesso" data-status="EM_ANDAMENTO">Retomar</button>' +
       '<button class="btn perigo" data-acao="statusProcesso" data-status="CANCELADO">Cancelar</button>' : '') : '';
+  if (det.podeExcluir && podeEditar()) {
+    gestao += '<button class="btn perigo" data-acao="excluirProcesso" data-proc="' + esc(p.id) + '" data-numero="' + esc(p.numero) + '">' + ic('lixo', 15) + 'Excluir</button>';
+  }
   var meta = function (icone, rotulo, valor) {
     return '<div class="meta"><div class="ib">' + ic(icone, 16) + '</div><div style="min-width:0"><small>' + rotulo + '</small><b title="' + esc(valor) + '">' + esc(valor) + '</b></div></div>';
   };

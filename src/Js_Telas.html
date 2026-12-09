@@ -95,13 +95,15 @@ function vProcessos() {
       }).join('') + '</div>' +
       '<div style="flex:1;min-width:220px"><input id="f-texto" placeholder="Filtrar por número, título, objeto ou SUITE" value="' + esc(filtro.texto) + '"></div>' +
       '<button class="btn sec" data-acao="filtrar">' + ic('busca', 15) + 'Filtrar</button></div></div>' +
-      '<div class="card" style="padding:8px">' + (lista.length ? '<table><tr><th>Número</th><th>Título</th><th>Status</th><th>Fase</th><th>Etapa(s) atual(is)</th><th>Analista responsável</th><th class="num">Valor estimado</th></tr>' +
+      '<div class="card" style="padding:8px">' + (lista.length ? '<table><tr><th>Número</th><th>Título</th><th>Status</th><th>Fase</th><th>Etapa(s) atual(is)</th><th>Analista responsável</th><th class="num">Valor estimado</th><th></th></tr>' +
         lista.map(function (p) {
           return '<tr class="clicavel" data-acao="abrirProcesso" data-proc="' + esc(p.id) + '"><td><b>' + esc(p.numero) + '</b>' +
             (p.numeroSuite ? '<br><span class="ajuda">SUITE ' + esc(p.numeroSuite) + '</span>' : '') + '</td><td>' + esc(p.titulo) + '</td>' +
             '<td>' + tag(p.status) + (p.atrasado ? ' ' + tag('atraso', 'Atrasado') : '') + '</td><td>' + esc(nomeFase(p.fase)) + '</td>' +
             '<td>' + p.etapasAtuais.map(function (e) { return pontoStatus(e.status) + esc(e.nome); }).join('<br>') + '</td>' +
-            '<td>' + esc(nomeUsuario(p.responsavelEmail)) + '</td><td class="num">' + brl(p.valorEstimado) + '</td></tr>';
+            '<td>' + esc(nomeUsuario(p.responsavelEmail)) + '</td><td class="num">' + brl(p.valorEstimado) + '</td>' +
+            '<td class="acao-linha">' + (p.podeExcluir && podeEditar() ? '<button class="btn sec peq" data-acao="excluirProcesso" data-proc="' + esc(p.id) +
+              '" data-numero="' + esc(p.numero) + '" title="Excluir processo">' + ic('lixo', 14) + '</button>' : '') + '</td></tr>';
         }).join('') + '</table>' : '<div class="vazio" style="padding:20px">' + ic('busca', 16) + 'Nenhum processo encontrado.</div>') + '</div>');
   });
 }

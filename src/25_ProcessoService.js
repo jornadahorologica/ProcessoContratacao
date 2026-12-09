@@ -58,6 +58,36 @@ var ProcessoService = {
     return repo('Processos').obter(proc.id);
   },
 
+  /** Pode excluir o processo: quem o criou, administradores e os e-mails de APP.EXCLUIR_PROCESSOS_EMAILS. */
+  podeExcluir: function (p, u) {
+    u = u || Auth.usuario();
+    var email = String(u.email || '').toLowerCase();
+    return u.papel === PAPEIS.ADMIN || (!!email && String(p.criadoPor || '').toLowerCase() === email) ||
+      (APP.EXCLUIR_PROCESSOS_EMAILS || []).map(function (e) { return e.toLowerCase(); }).indexOf(email) >= 0;
+  },
+
+  /**
+   * Exclui o processo e tudo o que é dele (etapas, dados, documentos, assinaturas,
+   * cotações, diligências e histórico). A pasta no Drive vai para a lixeira (recuperável
+   * por 30 dias). confirmacao = número do processo, digitado pelo usuário.
+   */
+  excluir: function (id, confirmacao) {
+    var p = repo('Processos').obterOuFalhar(id);
+    if (!this.podeExcluir(p)) throw Utils.erro('Só quem criou o processo, o Daniel ou um administrador podem excluí-lo.');
+    if (String(confirmacao || '').trim() !== p.numero) throw Utils.erro('Para confirmar, digite o número do processo: ' + p.numero);
+    ['Assinaturas', 'Documentos', 'PesquisaPrecos', 'Diligencias', 'Variaveis', 'Tarefas', 'Historico'].forEach(function (t) {
+      repo(t).removerVarios(function (x) { return x.processoId === id; });
+    });
+    repo('Processos').remover(id);
+    var pasta = false;
+    if (p.pastaId) {
+      try { DriveApp.getFolderById(p.pastaId).setTrashed(true); pasta = true; }
+      catch (e) { console.error('Pasta do processo ' + p.numero + ' não foi para a lixeira: ' + e); }
+    }
+    console.log('Processo ' + p.numero + ' (' + p.titulo + ') excluído por ' + Auth.email());
+    return { numero: p.numero, pastaNaLixeira: pasta };
+  },
+
   /** Setor demandante: sigla da aba "Unidades Demandantes" (se a aba existir). */
   _validarSetor: function (sigla) {
     if (!Utils.vazio(sigla) && !ConfigService.siglaValida(String(sigla).trim())) {
@@ -100,6 +130,8 @@ var ProcessoService = {
   /** Lista resumida para tabelas e kanban. */
   listar: function (filtro) {
     filtro = filtro || {};
+    var self = this;
+    var u = Auth.usuario();
     var tarefasAtivas = Utils.agrupar(repo('Tarefas').filtrar(function (t) {
       return t.status === STATUS_TAREFA.ABERTA || t.status === STATUS_TAREFA.AGUARDANDO_RETORNO;
     }), function (t) { return t.processoId; });
@@ -114,7 +146,7 @@ var ProcessoService = {
       return {
         id: p.id, numero: p.numero, titulo: p.titulo, status: p.status, fase: p.fase,
         numeroSuite: p.numeroSuite, responsavelEmail: p.responsavelEmail, responsavelTecnico: p.responsavelTecnico, valorEstimado: p.valorEstimado,
-        atualizadoEm: p.atualizadoEm, pastaUrl: p.pastaUrl,
+        atualizadoEm: p.atualizadoEm, pastaUrl: p.pastaUrl, podeExcluir: self.podeExcluir(p, u),
         etapasAtuais: ativas.map(function (t) { return { id: t.id, nome: t.nome, status: t.status, prazo: t.prazo }; }),
         atrasado: ativas.some(function (t) { return t.prazo && t.prazo < hoje; }),
         aguardandoRetorno: ativas.some(function (t) { return t.status === STATUS_TAREFA.AGUARDANDO_RETORNO; })
@@ -212,6 +244,7 @@ var ProcessoService = {
     });
     return {
       processo: p,
+      podeExcluir: this.podeExcluir(p),
       linhaDoTempo: linhaDoTempo,
       tarefas: tarefas,
       variaveis: variaveis,

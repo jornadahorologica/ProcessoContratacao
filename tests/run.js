@@ -1357,6 +1357,63 @@ teste('Unidades demandantes (migração 16): lista da aba "Unidades Demandantes"
   env.ok('atualizarProcesso', p.id, { setorDemandante: 'SETOR ANTIGO', titulo: 'U3' });
 });
 
+teste('Excluir processo (criador, Daniel ou ADMIN) e excluir documento anexado errado', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  env.ok('salvarUsuario', { email: 'ana@orgao.gov.br', nome: 'Ana', papel: 'ANALISTA' });
+  env.ok('salvarUsuario', { email: 'bia@orgao.gov.br', nome: 'Bia', papel: 'ANALISTA' });
+  env.ok('salvarUsuario', { email: 'daniel.boyadjian@sefaz.ce.gov.br', nome: 'Daniel', papel: 'GESTOR' });
+
+  // Processo criado pela Ana, com dados em várias abas
+  env.comoUsuario('ana@orgao.gov.br');
+  const p = ateParalelo(env, 'Para excluir');
+  const outro = env.ok('criarProcesso', { titulo: 'Fica', objeto: 'Outro objeto', naturezaObjeto: 'Bem' });
+  env.ok('salvarCotacao', p.id, { item: 'UST', unidade: 'UST', quantidade: 10, fornecedor: 'A', valorUnitario: 100, fonte: 'Outra' });
+  const t = tarefaAberta(env, p.id, 'NATUREZA');
+
+  // Documento anexado errado: excluído (arquivo para a lixeira) e anexado de novo
+  const errado = env.ok('anexarDocumento', p.id, 'OUTRO', t.id, arquivo('errado.pdf'));
+  env.ok('assinaturaAnexo', errado.id, { signatario: 'Fulano', data: '2026-12-01' });
+  const r = env.ok('excluirDocumento', errado.id);
+  assert.ok(r.lixeira && env.estado.arquivos[errado.fileId].lixeira, 'arquivo anexado vai para a lixeira');
+  let det = env.ok('detalharProcesso', p.id);
+  assert.ok(!det.documentos.some((d) => d.id === errado.id));
+  assert.ok(!det.assinaturas.some((a) => a.documentoId === errado.id), 'assinaturas do documento também saem');
+  assert.ok(env.ok('historicoProcesso', p.id).some((h) => h.acao === 'DOCUMENTO_EXCLUIDO'));
+  env.ok('anexarDocumento', p.id, 'OUTRO', t.id, arquivo('certo.pdf'));
+  // Gerado pelo sistema: não se exclui
+  const gerado = env.ok('detalharProcesso', p.id).documentos.find((d) => d.origem === 'GERADO');
+  assert.match(env.falha('excluirDocumento', gerado.id), /gerados pelo sistema/);
+
+  // Permissões
+  assert.ok(env.ok('listarProcessos', {}).find((x) => x.id === p.id).podeExcluir, 'quem criou pode');
+  env.comoUsuario('bia@orgao.gov.br');
+  assert.ok(!env.ok('listarProcessos', {}).find((x) => x.id === p.id).podeExcluir);
+  assert.ok(!env.ok('detalharProcesso', p.id).podeExcluir);
+  assert.match(env.falha('excluirProcesso', p.id, p.numero), /Só quem criou o processo, o Daniel ou um administrador/);
+  env.comoUsuario('daniel.boyadjian@sefaz.ce.gov.br');
+  assert.ok(env.ok('detalharProcesso', p.id).podeExcluir, 'Daniel pode (mesmo sem ser ADMIN)');
+  env.comoUsuario('admin@orgao.gov.br');
+  assert.ok(env.ok('detalharProcesso', outro.id).podeExcluir, 'ADMIN pode');
+
+  // Confirmação pelo número
+  env.comoUsuario('ana@orgao.gov.br');
+  assert.match(env.falha('excluirProcesso', p.id, 'errado'), /digite o número do processo/);
+  const pastaId = env.ok('detalharProcesso', p.id).processo.pastaId;
+  const ex = env.ok('excluirProcesso', p.id, p.numero);
+  assert.ok(ex.pastaNaLixeira && env.estado.pastas[pastaId].lixeira, 'pasta do processo na lixeira');
+  env.novaExecucao();
+  ['Processos', 'Tarefas', 'Variaveis', 'Documentos', 'Assinaturas', 'PesquisaPrecos', 'Historico'].forEach((tab) => {
+    assert.strictEqual(S.repo(tab).filtrar((x) => (tab === 'Processos' ? x.id : x.processoId) === p.id).length, 0, tab + ' sem restos');
+  });
+  // O outro processo continua inteiro
+  const d2 = env.ok('detalharProcesso', outro.id);
+  assert.strictEqual(d2.processo.titulo, 'Fica');
+  assert.ok(d2.tarefas.length > 0 && env.ok('historicoProcesso', outro.id).length > 0);
+  assert.deepStrictEqual(env.ok('listarProcessos', {}).map((x) => x.id), [outro.id]);
+});
+
 // ------------------------------------------------------------------ execução
 let falhas = 0;
 let total = 0;

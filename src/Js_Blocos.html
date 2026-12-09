@@ -225,7 +225,8 @@ function acoesDoc(d, ed) {
     return '<button class="btn ' + (cls || 'sec') + ' peq" data-acao="' + acao + '" data-doc="' + esc(d.id) + '"' + (extra || '') + '>' + rotulo + '</button> ';
   };
   // Anexado/vinculado: registrar a assinatura de qualquer pessoa (nome, cargo e data)
-  var outra = d.origem !== 'GERADO' ? b('assinaturaAnexo', ic('assinar', 14) + 'Registrar assinatura') : '';
+  var outra = d.origem !== 'GERADO' ? b('assinaturaAnexo', ic('assinar', 14) + 'Registrar assinatura') +
+    b('excluirDoc', ic('lixo', 14) + 'Excluir', ' data-origem="' + esc(d.origem) + '" data-nome="' + esc(d.nome) + '" title="Arquivo errado? Exclua e anexe o correto"', 'perigo') : '';
   if (exigeAssinatura(d.tipoCodigo) && d.origem === 'GERADO') {
     if (d.status === 'RASCUNHO') return b('enviarAssinatura', ic('assinar', 14) + 'Enviar para assinatura (SUITE)', '', '');
     if (d.status === 'EM_ASSINATURA') return b('statusDoc', 'Cancelar assinatura', ' data-status="RASCUNHO"');

@@ -357,6 +357,29 @@ var DocumentoService = {
     return this._registrarAssinaturasDoAnexo(reg, proc, assinaturas);
   },
 
+  /**
+   * Exclui um documento anexado ou vinculado (ex.: arquivo errado). Anexado: o arquivo vai para a
+   * lixeira do Drive. Vinculado: só sai do processo (o arquivo continua no Drive, onde estiver).
+   */
+  excluir: function (documentoId) {
+    var d = repo('Documentos').obterOuFalhar(documentoId);
+    if (d.origem === 'GERADO') throw Utils.erro('Documentos gerados pelo sistema não são excluídos: gere de novo para atualizar.');
+    var proc = repo('Processos').obterOuFalhar(d.processoId);
+    if (proc.status === STATUS_PROCESSO.CONCLUIDO || proc.status === STATUS_PROCESSO.CANCELADO) {
+      throw Utils.erro('O processo está ' + proc.status.toLowerCase() + ': documentos não podem ser excluídos.');
+    }
+    repo('Assinaturas').removerVarios(function (a) { return a.documentoId === d.id; });
+    repo('Documentos').remover(d.id);
+    var lixeira = false;
+    if (d.origem === 'ANEXADO') {
+      try { DriveApp.getFileById(d.fileId).setTrashed(true); lixeira = true; }
+      catch (e) { console.error('Arquivo ' + d.nome + ' não foi para a lixeira: ' + e); }
+    }
+    Historico.registrar(proc.id, d.tarefaId, 'DOCUMENTO_EXCLUIDO', ConfigService.tipoDocumento(d.tipoCodigo)
+      ? ConfigService.tipoDocumento(d.tipoCodigo).nome + ': ' + d.nome : d.nome);
+    return { nome: d.nome, lixeira: lixeira };
+  },
+
   _registrarAssinaturasDoAnexo: function (reg, proc, assinaturas) {
     if (!assinaturas || !AssinaturaService.exige(reg.tipoCodigo)) return reg;
     if (Utils.vazio(assinaturas.data)) throw Utils.erro('Informe a data da assinatura.');

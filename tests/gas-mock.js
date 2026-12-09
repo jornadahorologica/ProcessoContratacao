@@ -80,6 +80,7 @@ function criarAmbiente(opcoes) {
     getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
     appendRow(row) { this.dados.splice(this.getLastRow(), 0, row.map(String)); }
     deleteRow(r) { estado.chamadas.escritas++; this.dados.splice(r - 1, 1); }
+    deleteRows(r, n) { estado.chamadas.escritas++; this.dados.splice(r - 1, n); }
     setFrozenRows() {}
   }
   class Spreadsheet {
@@ -121,6 +122,7 @@ function criarAmbiente(opcoes) {
   }
   class Pasta {
     constructor(nome, pai) { this.id = novoId('d'); this.nome = nome; this.pai = pai; estado.pastas[this.id] = this; }
+    setTrashed(v) { this.lixeira = v; return this; }
     getId() { return this.id; }
     getName() { return this.nome; }
     getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; }

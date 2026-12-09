@@ -14,6 +14,8 @@ var APP = {
   NOME_PASTA_RAIZ: '_Processos de CONTRATAÇÃO (Sistema)',
   PREFIXO_NUMERO: 'CESOP',
   RESPONSAVEL_TECNICO_PADRAO: 'Daniel Boyadijan',
+  // Excluir processo: quem o criou, administradores e os e-mails abaixo
+  EXCLUIR_PROCESSOS_EMAILS: ['daniel.boyadjian@sefaz.ce.gov.br'],
   /**
    * ID de um Google Docs cujo CABEÇALHO e RODAPÉ (timbre) serão usados nos
    * documentos gerados sem modelo próprio (ex.: um documento do Drive do SGS).
