@@ -189,9 +189,9 @@ var DocumentoService = {
 
   /**
    * Documentos fixos (cfg_DocumentosTipo.arquivoPadraoId, ex.: Portaria nº 94/2024 para serviço
-   * continuado): quando a condição do tipo passa a valer e o processo ainda não tem documento
-   * desse tipo, uma cópia do arquivo é colocada na pasta do processo, já como FINAL.
-   * Devolve os nomes dos tipos incluídos.
+   * continuado, GN-2349-15 para BID acima de US$ 750 mil): quando a condição do tipo passa a valer e
+   * o processo ainda não tem documento desse tipo, o arquivo original é registrado no processo como
+   * LINK (já FINAL), sem cópia na pasta do processo. Devolve os nomes dos tipos incluídos.
    */
   incluirArquivosPadrao: function (proc, tarefa) {
     var vars = Variaveis.mapa(proc.id);
@@ -201,15 +201,14 @@ var DocumentoService = {
     ConfigService.tiposDocumento().forEach(function (t) {
       if (!t.arquivoPadraoId || !Condicao.avaliar(t.condicao, vars)) return;
       if (docs.some(function (d) { return d.tipoCodigo === t.codigo; })) return;
-      var orig = DriveApp.getFileById(t.arquivoPadraoId);
-      var copia = orig.makeCopy(orig.getName(), DriveService.pastaDoTipo(proc, t.codigo));
+      var arq = DriveApp.getFileById(t.arquivoPadraoId);
       repo('Documentos').inserir({
         processoId: proc.id, tarefaId: tarefa ? tarefa.id : '', etapaCodigo: tarefa ? tarefa.etapaCodigo : '',
-        tipoCodigo: t.codigo, nome: copia.getName(), fileId: copia.getId(), url: copia.getUrl(),
-        mimeType: copia.getMimeType(), origem: 'VINCULADO', status: self.STATUS.FINAL,
+        tipoCodigo: t.codigo, nome: arq.getName(), fileId: arq.getId(), url: arq.getUrl(),
+        mimeType: arq.getMimeType(), origem: 'LINK', status: self.STATUS.FINAL,
         versao: self._proximaVersao(proc.id, t.codigo), criadoEm: Utils.agora(), criadoPor: Auth.email()
       });
-      Historico.registrar(proc.id, tarefa ? tarefa.id : '', 'DOCUMENTO_VINCULADO', t.nome + ': incluído automaticamente (' + copia.getName() + ')');
+      Historico.registrar(proc.id, tarefa ? tarefa.id : '', 'DOCUMENTO_VINCULADO', t.nome + ': link incluído automaticamente (' + arq.getName() + ')');
       incluidos.push(t.nome);
     });
     return incluidos;

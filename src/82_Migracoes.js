@@ -858,6 +858,40 @@ var Migracoes = {
           tipo: 'unidade', ajuda: 'Digite a sigla ou parte do nome para filtrar a lista (aba "Unidades Demandantes").'
         });
       }
+    },
+    {
+      versao: 17,
+      descricao: 'Portaria nº 94/2024 (natureza continuada) e GN-2349-15 (BID acima de US$ 750 mil) incluídas automaticamente como link',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        // Portaria nº 94/2024: novo arquivo (link, sem cópia na pasta do processo)
+        if (repo('cfg_DocumentosTipo').obter('PORTARIA_94')) {
+          repo('cfg_DocumentosTipo').atualizar('PORTARIA_94', { arquivoPadraoId: '1Dr55JmjBO_nHnQ6uqXsfb70VNNiwxzeN' });
+        }
+        // GN-2349-15: BID acima de US$ 750 mil
+        M.upsert('cfg_DocumentosTipo', {
+          codigo: 'GN_2349_15', nome: 'GN-2349-15 (BID)', pasta: 'Justificativa', modeloId: '',
+          exigidoInstrucao: true, condicao: 'bid == SIM && acimaLimiteBid == SIM', ordem: 6,
+          arquivoPadraoId: '1ET0lgvXlmpjA3C4zl6mqZQinvByS2X3j'
+        });
+        M.ajustarCampo(F, 'BID', 'acimaLimiteBid', {
+          ajuda: 'Converta o valor estimado do processo pela cotação do dólar do dia. SIM: a GN-2349-15 é incluída automaticamente ' +
+            'no processo e a instrução exige a Justificativa para Contratação Direta.'
+        });
+        var etNat = repo('cfg_Etapas').obter(F + '.NATUREZA');
+        if (etNat && etNat.descricao) {
+          repo('cfg_Etapas').atualizar(etNat.id, { descricao: etNat.descricao.replace(
+            'a Portaria nº 94/2024 é incluída automaticamente no processo ao concluir.',
+            'o link da Portaria nº 94/2024 é incluído automaticamente no processo ao concluir.') });
+        }
+        // Processos em andamento que já atendem à condição: inclui agora
+        Db.gravar();
+        ConfigService.limparCache();
+        repo('Processos').todos().forEach(function (p) {
+          if (p.status !== STATUS_PROCESSO.EM_ANDAMENTO) return;
+          try { DocumentoService.incluirArquivosPadrao(p, null); } catch (e) { console.error('Documentos padrão (' + p.numero + '): ' + e); }
+        });
+      }
     }
   ]
 };

@@ -672,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '16');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '17');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 16);
+  assert.strictEqual(ctx.configuracao.versao, 17);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -1234,12 +1234,12 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 16);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 17);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
@@ -1289,7 +1289,7 @@ teste('Ajustes do PO (migração 15): Portaria 94 automática, ordenador de desp
   const env = carregar();
   env.ctx.setup();
   const S = env.ctx;
-  assert.strictEqual(S.ConfigService.tipoDocumento('PORTARIA_94').arquivoPadraoId, '1hAas457OZiTREnsKBoeaYRVcxpQe28bl');
+  assert.strictEqual(S.ConfigService.tipoDocumento('PORTARIA_94').arquivoPadraoId, '1Dr55JmjBO_nHnQ6uqXsfb70VNNiwxzeN');
   // No teste, a Portaria é um arquivo do Drive simulado
   const portaria = env.estado.criarDoc('Portaria servico continuado 094_2024 Item XXIII', ['Portaria 94']);
   S.repo('cfg_DocumentosTipo').atualizar('PORTARIA_94', { arquivoPadraoId: portaria.getId() });
@@ -1306,7 +1306,8 @@ teste('Ajustes do PO (migração 15): Portaria 94 automática, ordenador de desp
   const det = env.ok('detalharProcesso', p.id);
   const docs = det.documentos.filter((d) => d.tipoCodigo === 'PORTARIA_94');
   assert.deepStrictEqual(docs.map((d) => d.status + ':' + d.nome), ['FINAL:Portaria servico continuado 094_2024 Item XXIII']);
-  assert.notStrictEqual(docs[0].fileId, portaria.getId(), 'cópia na pasta do processo (o original fica onde está)');
+  assert.strictEqual(docs[0].fileId, portaria.getId(), 'link para o arquivo original (sem cópia na pasta do processo)');
+  assert.strictEqual(docs[0].origem, 'LINK');
   assert.ok(det.instrucao.find((i) => i.codigo === 'PORTARIA_94').ok, 'instrução: Portaria já incluída');
 
   // Necessidade do TR ainda igual ao objeto (cópia automática antiga) é limpa pela migração
@@ -1355,6 +1356,53 @@ teste('Unidades demandantes (migração 16): lista da aba "Unidades Demandantes"
   S.Db.gravar();
   env.novaExecucao();
   env.ok('atualizarProcesso', p.id, { setorDemandante: 'SETOR ANTIGO', titulo: 'U3' });
+});
+
+teste('Documentos padrão como link (migração 17): Portaria 94 e GN-2349-15 (BID acima de US$ 750 mil)', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  const gn = S.ConfigService.tipoDocumento('GN_2349_15');
+  assert.strictEqual(gn.arquivoPadraoId, '1ET0lgvXlmpjA3C4zl6mqZQinvByS2X3j');
+  assert.strictEqual(gn.condicao, 'bid == SIM && acimaLimiteBid == SIM');
+  assert.ok(gn.exigidoInstrucao);
+  // No teste, a GN é um arquivo do Drive simulado
+  const arq = env.estado.criarDoc('GN-2349-15', ['Políticas BID']);
+  S.repo('cfg_DocumentosTipo').atualizar('GN_2349_15', { arquivoPadraoId: arq.getId() });
+  S.Db.gravar();
+  S.ConfigService.limparCache();
+  env.novaExecucao();
+
+  const p = env.ok('criarProcesso', { titulo: 'M17', objeto: 'Serviços de TI' });
+  const gnDocs = () => env.ok('detalharProcesso', p.id).documentos.filter((d) => d.tipoCodigo === 'GN_2349_15');
+  env.ctx.Variaveis.definir(p.id, 'bid', 'SIM', 'BID');
+  env.ctx.Variaveis.definir(p.id, 'acimaLimiteBid', 'NAO', 'BID');
+  env.ctx.Db.gravar();
+  env.novaExecucao();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ctx.DocumentoService.incluirArquivosPadrao(env.ctx.repo('Processos').obter(p.id), null))), []);
+  env.ctx.Db.gravar();
+  assert.strictEqual(gnDocs().length, 0, 'abaixo de US$ 750 mil: não inclui');
+
+  env.novaExecucao();
+  env.ctx.Variaveis.definir(p.id, 'acimaLimiteBid', 'SIM', 'BID');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ctx.DocumentoService.incluirArquivosPadrao(env.ctx.repo('Processos').obter(p.id), null))), ['GN-2349-15 (BID)']);
+  env.ctx.Db.gravar();
+  const docs = gnDocs();
+  assert.strictEqual(docs.length, 1);
+  assert.strictEqual(docs[0].fileId, arq.getId(), 'link para o original, sem cópia');
+  assert.strictEqual(docs[0].origem, 'LINK');
+  assert.strictEqual(docs[0].status, 'FINAL');
+  const qtdArquivos = Object.keys(env.estado.arquivos).length;
+  env.novaExecucao();
+  env.ctx.DocumentoService.incluirArquivosPadrao(env.ctx.repo('Processos').obter(p.id), null);
+  env.ctx.Db.gravar();
+  assert.strictEqual(gnDocs().length, 1, 'não duplica');
+  assert.strictEqual(Object.keys(env.estado.arquivos).length, qtdArquivos, 'nenhum arquivo criado no Drive');
+
+  // Excluir o link não manda o original para a lixeira
+  env.novaExecucao();
+  env.ok('excluirDocumento', docs[0].id);
+  assert.ok(!env.estado.arquivos[arq.getId()].lixeira);
 });
 
 teste('Excluir processo (criador, Daniel ou ADMIN) e excluir documento anexado errado', () => {
