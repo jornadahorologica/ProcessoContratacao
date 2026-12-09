@@ -401,7 +401,7 @@ function formProposta(w, aberto) {
     '<div><label>Fonte</label><select name="fonte">' + (w.fontes || []).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="linha"><div><label>Data da cotação</label><input type="date" name="dataCotacao"></div><div><label>Referência (link, nº contrato, ata, e-mail)</label><input name="referencia"></div></div>' +
     '<p class="ajuda" style="margin-top:10px">Informe o <b>valor unitário</b> de cada item cotado por este fornecedor; deixe em branco o que ele não cotou. ' +
-    'Unidade e quantidade vêm do DFD (itens já cotados usam as mesmas das demais cotações).</p>' +
+    'Unidade e quantidade vêm do DFD.</p>' +
     '<table class="tabela-prop"><tr><th>Item</th><th>Descrição</th><th>Unidade</th><th>Quantidade</th><th>Valor unitário (R$) *</th><th></th></tr>' +
     (d.itens.length ? d.itens.map(function (i) { return linhaProposta(i, false); }).join('') : linhaProposta(novo, true)) +
     '</table><template id="tpl-linha-prop">' + linhaProposta(novo, true) + '</template>' +
@@ -427,7 +427,7 @@ function bMapa(w, ed) {
     (ed ? '<button class="btn peq" data-acao="gerarMapa">' + ic('grafico', 14) + 'Gerar mapa</button>' : '') + '</span></h3>';
   if (!m.itens.length) return h + '<div class="vazio">Nenhuma cotação registrada na etapa de pesquisa de preços.</div></div>';
   h += '<p class="ajuda">Preços com variação acima de ' + Math.round(m.limiteDesvio * 100) + '% da média aparecem em vermelho (⚠) e continuam no cálculo. ' +
-    'Para descartar um preço, desmarque "Considerada" e informe o motivo — ele sai do cálculo e o motivo vai para a planilha.</p>' +
+    'Para descartar um preço, desmarque "Considerada" e informe o motivo — ele sai do cálculo e o motivo aparece no mapa comparativo.</p>' +
     (w.valorEtp !== null && w.valorEtp !== undefined && Math.abs(w.valorEtp - m.total) >= 0.01
       ? '<div class="info-linha aviso-valor">' + ic('info', 15) + '<span>O valor estimado do ETP (<b>' + brl(w.valorEtp) + '</b>) é diferente do total do mapa (<b>' +
         brl(m.total) + '</b>). O valor do processo passa a ser o do mapa ao gerá-lo; se preciso, revise o item 6 do ETP.</span></div>' : '');

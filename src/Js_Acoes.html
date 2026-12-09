@@ -301,7 +301,7 @@ var ACOES = {
     if (el.checked) return acaoTela('considerarCotacao', [d.id, true, ''], 'Cotação considerada no cálculo.');
     el.checked = true; // só desmarca depois de informado o motivo
     Dialogo.abrir({ tipo: 'aviso', icone: 'x', titulo: 'Descartar esta cotação?',
-      texto: 'Ela deixa de entrar no cálculo do mapa. O motivo fica registrado na planilha e no histórico.',
+      texto: 'Ela deixa de entrar no cálculo do mapa. O motivo fica registrado no mapa comparativo e no histórico.',
       campo: { tipo: 'textarea', rotulo: 'Motivo do descarte', obrigatorio: true, placeholder: 'Ex.: preço 60% acima da média, fora da realidade de mercado' },
       ok: 'Descartar', classeOk: 'perigo cheio' })
       .then(function (motivo) { if (motivo) acaoTela('considerarCotacao', [d.id, false, motivo], 'Cotação descartada.'); });

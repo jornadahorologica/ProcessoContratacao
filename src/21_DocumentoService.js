@@ -143,7 +143,7 @@ var DocumentoService = {
       corpo.appendParagraph(secoes.length ? 'Informações complementares' : 'Dados').setHeading(H.HEADING2);
       corpo.appendTable(linhas);
     } else if (!secoes.length) {
-      corpo.appendParagraph('(Nenhum campo configurado para este documento. Cadastre um modelo em cfg_DocumentosTipo.)');
+      corpo.appendParagraph('(Modelo deste documento ainda não configurado. Fale com o administrador.)');
     }
 
     var assinaturas = AssinaturaService.signatarios(proc, tipo.codigo);

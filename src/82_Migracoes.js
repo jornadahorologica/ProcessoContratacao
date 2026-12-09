@@ -892,6 +892,31 @@ var Migracoes = {
           try { DocumentoService.incluirArquivosPadrao(p, null); } catch (e) { console.error('Documentos padrão (' + p.numero + '): ' + e); }
         });
       }
+    },
+    {
+      versao: 18,
+      descricao: 'Textos de ajuda dos campos revisados (sem referências a abas da planilha; mais curtos)',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        var aj = function (etapa, chave, alt) { M.ajustarCampo(F, etapa, chave, typeof alt === 'string' ? { ajuda: alt } : alt); };
+        aj('DFD', 'unidadeMedidaDFD', '');
+        aj('DFD', 'quantidadeDFD', '');
+        aj('DFD', 'unidadeDemandante', 'Digite a sigla ou parte do nome para filtrar a lista.');
+        ['PESQUISA_PRECO', 'MAPA_PRECOS'].forEach(function (e) {
+          aj(e, 'justificativaMenos3Cotacoes', 'Obrigatória quando algum item tiver menos de 3 cotações consideradas. Aparece no mapa comparativo.');
+        });
+        aj('ETP', 'valorEstimadoEtp', 'Média das cotações da pesquisa de preços, quando já houver. Sem cotações, informe uma estimativa.');
+        aj('ETP', 'etpPosicionamento', 'Opcional. Entra no início do item 13, antes do texto padrão.');
+        aj('ETP', 'registradoPCA', { rotulo: 'Registrado no PCA (Plano de Contratações Anual)?', ajuda: '' });
+        aj('ETP', 'contratadaEtice', 'SIM: contratação direta com a ETICE (exige proposta, estatuto, CND, CRC, documento com foto do ' +
+          'assinante, comprovante de endereço e justificativa). NÃO: licitação, adesão a ata etc.');
+        aj('COD_ITEM', 'itensCatalogo', 'Uma linha por item. Escolha o código mais próximo do objeto (mesma finalidade, métrica, ' +
+          'tecnologia). A descrição do catálogo não precisa ser idêntica.');
+        aj('DOTACAO', 'dotacoes', 'Uma linha por dotação, com código e fonte. Não é preciso informar valor.');
+        aj('PRE_RESERVA', 'dotacoes', 'Trazidas da etapa Dotação orçamentária. Confira.');
+        aj('ETP', 'etpPrevisaoPca', 'Com recursos do BID, o produto e o subproduto do PROFISCO já entram no documento. ' +
+          'Use este campo só para complementar.');
+      }
     }
   ]
 };

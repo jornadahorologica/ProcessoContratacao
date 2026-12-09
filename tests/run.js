@@ -609,7 +609,7 @@ teste('ETP: 13 itens obrigatórios, sugestões, valor da solução, documento e 
   const doc = env.ok('gerarDocumento', p.id, 'ETP', t.id);
   const texto = env.estado.docs[doc.fileId].texto;
   ['ESTUDO TÉCNICO PRELIMINAR', '1) DESCRIÇÃO DA NECESSIDADE DA CONTRATAÇÃO', '13) POSICIONAMENTO CONCLUSIVO',
-    'Valor estimado da contratação (R$): R$', 'Registrado no PCA?: Sim',
+    'Valor estimado da contratação (R$): R$', 'Registrado no PCA (Plano de Contratações Anual)?: Sim',
     'Serviço de TI sem impacto ambiental relevante', 'R$', 'Daniel Boyadijan', 'Thiago Barcelos dos Santos', 'Secretário Executivo de Planejamento e Gestão Interna',
     'SUITE nº 777/2026'].forEach((trecho) => assert.ok(texto.includes(trecho), 'documento deveria conter: ' + trecho));
   assert.ok(texto.indexOf('1) DESCRIÇÃO') < texto.indexOf('2) DESCRIÇÃO DOS REQUISITOS'), 'ordem dos itens');
@@ -672,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '17');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '18');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 17);
+  assert.strictEqual(ctx.configuracao.versao, 18);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -1234,12 +1234,12 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 17);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 18);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
@@ -1248,7 +1248,12 @@ teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o
   const S = env.ctx;
   assert.ok(env.ok('contexto').tiposDocumento.find((t) => t.codigo === 'CONSULTA_ETICE').soAnexo);
   const campo = (et, k) => S.ConfigService.campos('CONTRATACAO', et).find((c) => c.chave === k);
-  assert.match(campo('ETP', 'contratadaEtice').ajuda, /NÃO = licitação \(pregão\), adesão a ARP, etc\.$/);
+  assert.match(campo('ETP', 'contratadaEtice').ajuda, /NÃO: licitação, adesão a ata etc\.$/);
+  // Migração 18: ajudas sem referência a abas da planilha
+  assert.strictEqual(campo('DFD', 'unidadeMedidaDFD').ajuda, '');
+  assert.strictEqual(campo('DFD', 'unidadeDemandante').ajuda, 'Digite a sigla ou parte do nome para filtrar a lista.');
+  assert.strictEqual(campo('ETP', 'registradoPCA').ajuda, '');
+  assert.ok(!S.repo('cfg_Campos').todos().some((c) => /\baba\b|cfg_|planilha/i.test(c.ajuda || '')), 'nenhuma ajuda cita abas/planilha');
   assert.match(campo('ABRIR_SUITE', 'naturezaObjeto').ajuda, /referente a "contratação"/);
   assert.strictEqual(campo('DFD', 'descricaoNecessidade').valorPadrao, '');
 
