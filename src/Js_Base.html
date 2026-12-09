@@ -151,10 +151,11 @@ function datalistUsuarios() {
 /**
  * Unidade demandante: lista com pesquisa (aba "Unidades Demandantes"). Ao digitar, a lista filtra pela
  * sigla ou pelo nome; o valor gravado é a sigla (UNI_Sigla). Sem a aba, vira um campo de texto.
+ * Processos antigos: o valor já gravado (mesmo fora da lista) é mantido enquanto não for trocado.
  */
 function comboUnidade(nome, valor, dis) {
   if (!(S.ctx.unidades || []).length) return '<input name="' + esc(nome) + '" value="' + esc(valor || '') + '"' + (dis || '') + '>';
-  return '<div class="combo"><input name="' + esc(nome) + '" value="' + esc(valor || '') + '" data-combo="unidades" autocomplete="off" ' +
+  return '<div class="combo"><input name="' + esc(nome) + '" value="' + esc(valor || '') + '" data-original="' + esc(valor || '') + '" data-combo="unidades" autocomplete="off" ' +
     'placeholder="Digite a sigla ou o nome da unidade" role="combobox" aria-autocomplete="list"' + (dis || '') + '>' +
     '<div class="combo-lista oculto" role="listbox"></div></div>';
 }
@@ -209,7 +210,7 @@ var Combo = {
   validar: function (inp) {
     this.esconder(inp);
     var t = inp.value.trim();
-    if (!t) return;
+    if (!t || t === inp.dataset.original) return; // vazio ou valor já gravado (processo antigo): mantém
     var exata = (S.ctx.unidades || []).filter(function (u) { return u.sigla.toLowerCase() === t.toLowerCase(); })[0];
     var achados = exata ? [exata] : this.filtrar(t);
     if (achados.length === 1) { this.escolher(inp, achados[0].sigla); return; }

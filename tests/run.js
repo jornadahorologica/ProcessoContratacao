@@ -1345,9 +1345,16 @@ teste('Unidades demandantes (migração 16): lista da aba "Unidades Demandantes"
   let w = env.ok('abrirTarefa', dfd.id);
   assert.strictEqual(w.campos.find((c) => c.chave === 'unidadeDemandante').tipo, 'unidade');
   assert.strictEqual(w.valores.unidadeDemandante, 'ASCOI');
+  // Processo antigo: valor fora da lista continua valendo (sem pendência)
   env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
   w = env.ok('abrirTarefa', dfd.id);
-  assert.ok(w.pendencias.some((x) => /Escolha "Unidade demandante" na lista/.test(x)), w.pendencias.join('\n'));
+  assert.strictEqual(w.valores.unidadeDemandante, 'SEPLAG/COTIC');
+  assert.ok(!w.pendencias.some((x) => /Unidade demandante/.test(x)), w.pendencias.join('\n'));
+  // Setor antigo fora da lista: salvar os dados sem trocá-lo é aceito
+  S.repo('Processos').atualizar(p.id, { setorDemandante: 'SETOR ANTIGO' });
+  S.Db.gravar();
+  env.novaExecucao();
+  env.ok('atualizarProcesso', p.id, { setorDemandante: 'SETOR ANTIGO', titulo: 'U3' });
 });
 
 // ------------------------------------------------------------------ execução

@@ -103,12 +103,7 @@ var Campos = {
         if (!self.linhas(c, vars[c.chave]).length) p.push('Preencha o campo "' + c.rotulo + '" (ao menos uma linha)');
         return;
       }
-      if (!Utils.vazio(vars[c.chave])) {
-        if (c.tipo === 'unidade' && !ConfigService.siglaValida(String(vars[c.chave]).trim())) {
-          p.push('Escolha "' + c.rotulo + '" na lista de unidades demandantes ("' + vars[c.chave] + '" não está na lista)');
-        }
-        return;
-      }
+      if (!Utils.vazio(vars[c.chave])) return;
       if (self.naoSeAplica(c, vars)) p.push('Justifique o "Não se aplica" em: ' + c.rotulo);
       else p.push((c.tipo === 'secaoLei' ? 'Preencha a seção "' : 'Preencha o campo "') + c.rotulo + '"' +
         (self.permiteNsa(c) ? ' (ou marque "Não se aplica" e justifique)' : ''));
