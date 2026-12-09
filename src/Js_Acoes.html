@@ -315,12 +315,6 @@ var ACOES = {
       return api('contexto').then(function (c) { S.ctx = c; ir('admin'); });
     });
   },
-  salvarSetores: function () {
-    var nomes = $('#setores-lista').value.split('\n').map(function (x) { return x.trim(); }).filter(String);
-    ocupado(api('salvarSetores', nomes), 'Lista de setores salva.').then(function () {
-      return api('contexto').then(function (c) { S.ctx = c; ir('admin'); });
-    });
-  },
   concederAcessoDrive: function () {
     Dialogo.abrir({ icone: 'pasta', titulo: 'Liberar acesso às pastas do Drive?',
       texto: 'Todos os usuários ativos recebem acesso de edição às pastas de todos os processos. A pasta raiz (onde fica o banco de dados) não é compartilhada.',

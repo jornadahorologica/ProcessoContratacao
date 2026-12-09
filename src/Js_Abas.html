@@ -38,7 +38,7 @@ function abaDados(alvo) {
     '<label>Título</label><input name="titulo" value="' + esc(p.titulo) + '"' + dis + '>' +
     '<label>Objeto</label><textarea name="objeto"' + dis + '>' + esc(p.objeto) + '</textarea>' +
     '<div class="linha"><div><label>Nº SUITE</label><input name="numeroSuite" value="' + esc(p.numeroSuite) + '"' + dis + '></div>' +
-    '<div><label>Setor demandante</label>' + selectSetor(p.setorDemandante, dis) + '</div></div>' +
+    '<div><label>Setor demandante</label>' + comboUnidade('setorDemandante', p.setorDemandante, dis) + '</div></div>' +
     '<div class="linha"><div><label>Analista responsável</label><select name="responsavelEmail"' + dis + '>' + opcoesUsuarios(p.responsavelEmail) + '</select></div>' +
     '<div><label>Responsável técnico</label><input name="responsavelTecnico" list="lista-resp-tecnico" value="' + esc(p.responsavelTecnico) + '"' + dis + '></div></div>' +
     datalistUsuarios() +

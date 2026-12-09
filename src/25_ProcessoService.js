@@ -3,27 +3,11 @@
  * trabalho das etapas.
  */
 var ProcessoService = {
-  /** Administração: substitui a lista de setores (um nome por item, na ordem dada). */
-  salvarSetores: function (nomes) {
-    var lista = [];
-    (nomes || []).forEach(function (n) {
-      n = String(n || '').trim();
-      if (n && lista.indexOf(n) < 0) lista.push(n);
-    });
-    var r = repo('cfg_Setores');
-    r.todos().forEach(function (s) { if (lista.indexOf(s.nome) < 0) r.remover(s.nome); });
-    lista.forEach(function (n, i) {
-      if (r.obter(n)) r.atualizar(n, { ativo: true, ordem: i + 1 });
-      else r.inserir({ nome: n, ativo: true, ordem: i + 1 });
-    });
-    ConfigService.limparCache();
-    return lista;
-  },
-
   criar: function (d) {
     if (Utils.vazio(d.titulo)) throw Utils.erro('Informe o título do processo.');
     if (Utils.vazio(d.objeto)) throw Utils.erro('Informe o objeto da contratação.');
     if (!Utils.vazio(d.naturezaObjeto) && ['Serviço', 'Bem'].indexOf(d.naturezaObjeto) < 0) throw Utils.erro('Natureza do objeto inválida.');
+    this._validarSetor(d.setorDemandante);
     var fluxoId = d.fluxoId || (ConfigService.fluxos()[0] || {}).id;
     ConfigService.fluxo(fluxoId);
     var u = Auth.usuario();
@@ -74,7 +58,16 @@ var ProcessoService = {
     return repo('Processos').obter(proc.id);
   },
 
+  /** Setor demandante: sigla da aba "Unidades Demandantes" (se a aba existir). */
+  _validarSetor: function (sigla) {
+    if (!Utils.vazio(sigla) && !ConfigService.siglaValida(String(sigla).trim())) {
+      throw Utils.erro('Setor demandante "' + sigla + '" não está na lista de unidades demandantes.');
+    }
+  },
+
   atualizar: function (id, d) {
+    var atual = repo('Processos').obterOuFalhar(id);
+    if (d.setorDemandante !== undefined && d.setorDemandante !== atual.setorDemandante) this._validarSetor(d.setorDemandante);
     var permitidos = ['titulo', 'objeto', 'numeroSuite', 'setorDemandante', 'responsavelEmail', 'responsavelTecnico'];
     var alt = { atualizadoEm: Utils.agora() };
     permitidos.forEach(function (k) { if (d[k] !== undefined) alt[k] = d[k]; });

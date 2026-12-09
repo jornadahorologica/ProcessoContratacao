@@ -672,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '15');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '16');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 15);
+  assert.strictEqual(ctx.configuracao.versao, 16);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -1234,26 +1234,18 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.setores)), []);
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15]);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('listarSetores'))), []);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 15);
-  assert.ok(env.ok('contexto').setores.includes('CESOP'));
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 16);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
   const env = carregar();
   env.ctx.setup();
   const S = env.ctx;
-  // Setores: lista da Administração no contexto (lista suspensa)
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('salvarSetores', [' COTIC ', 'CESOP', '', 'COTIC', 'SEPLAG']))), ['COTIC', 'CESOP', 'SEPLAG']);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').setores)), ['COTIC', 'CESOP', 'SEPLAG']);
-  env.ok('salvarSetores', ['CESOP', 'COTIC']);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').setores)), ['CESOP', 'COTIC']);
   assert.ok(env.ok('contexto').tiposDocumento.find((t) => t.codigo === 'CONSULTA_ETICE').soAnexo);
   const campo = (et, k) => S.ConfigService.campos('CONTRATACAO', et).find((c) => c.chave === k);
   assert.match(campo('ETP', 'contratadaEtice').ajuda, /NÃO = licitação \(pregão\), adesão a ARP, etc\.$/);
@@ -1280,8 +1272,6 @@ teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o
   const v2 = env.ok('detalharProcesso', p2.id).variaveis;
   assert.ok(!v2.descricaoNecessidade && !v2.etpNecessidade && v2['auto.descricaoNecessidade'] === undefined);
   assert.strictEqual(env.ok('detalharProcesso', p3.id).variaveis.descricaoNecessidade, 'Texto do usuário');
-  // Setores já usados entram na lista inicial
-  assert.ok(env.ok('contexto').setores.includes('COTIC'));
 
   // Item 13 do ETP: complemento antes do texto padrão; termo separado do objeto (negrito só até "da contratação")
   const pasta = S.DriveService.raiz().createFolder('Templates');
@@ -1329,6 +1319,35 @@ teste('Ajustes do PO (migração 15): Portaria 94 automática, ordenador de desp
   const v = env.ok('detalharProcesso', p.id).variaveis;
   assert.ok(!v.trNecessidade && v['auto.trNecessidade'] === undefined);
   assert.strictEqual(env.ok('detalharProcesso', p.id).documentos.filter((d) => d.tipoCodigo === 'PORTARIA_94').length, 1, 'não duplica');
+});
+
+teste('Unidades demandantes (migração 16): lista da aba "Unidades Demandantes" (UNI_Sigla) no setor e na unidade do DFD', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  // Sem a aba: campo livre, sem validação
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').unidades)), []);
+  const aba = S.Db.planilha().insertSheet('Unidades Demandantes');
+  [['UNI_ID', 'UNI_Sigla', 'UNI_Descricao', 'TAN_Nivel'], ['1', 'SEFAZ', 'SECRETARIA DA FAZENDA', '0'], ['2', 'COTIC', 'COORDENADORIA DE TECNOLOGIA', '2'],
+    ['3', 'ASCOI', 'ASSESSORIA DE CONTROLE INTERNO E OUVIDORIA', '2'], ['4', 'COTIC', 'duplicada', '3'], ['5', '', 'sem sigla', '']].forEach((l) => aba.appendRow(l));
+  S.ConfigService.limparCache();
+  env.novaExecucao();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').unidades)), [
+    { sigla: 'ASCOI', descricao: 'ASSESSORIA DE CONTROLE INTERNO E OUVIDORIA' }, { sigla: 'COTIC', descricao: 'COORDENADORIA DE TECNOLOGIA' },
+    { sigla: 'SEFAZ', descricao: 'SECRETARIA DA FAZENDA' }]);
+  assert.match(env.falha('criarProcesso', { titulo: 'U', objeto: 'O', naturezaObjeto: 'Serviço', setorDemandante: 'XYZ' }), /não está na lista/);
+  const p = env.ok('criarProcesso', { titulo: 'U', objeto: 'O', naturezaObjeto: 'Serviço', setorDemandante: 'COTIC',
+    numeroSuite: '9/2026', dataAberturaSuite: '2026-11-20' });
+  assert.match(env.falha('atualizarProcesso', p.id, { setorDemandante: 'Outra coisa' }), /não está na lista/);
+  env.ok('atualizarProcesso', p.id, { setorDemandante: 'ASCOI', titulo: 'U2' });
+  // DFD: unidade demandante em lista, vinda do setor; fora da lista vira pendência
+  const dfd = tarefaAberta(env, p.id, 'DFD');
+  let w = env.ok('abrirTarefa', dfd.id);
+  assert.strictEqual(w.campos.find((c) => c.chave === 'unidadeDemandante').tipo, 'unidade');
+  assert.strictEqual(w.valores.unidadeDemandante, 'ASCOI');
+  env.ok('salvarCampos', dfd.id, { unidadeDemandante: 'SEPLAG/COTIC' });
+  w = env.ok('abrirTarefa', dfd.id);
+  assert.ok(w.pendencias.some((x) => /Escolha "Unidade demandante" na lista/.test(x)), w.pendencias.join('\n'));
 });
 
 // ------------------------------------------------------------------ execução

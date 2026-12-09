@@ -148,14 +148,99 @@ function datalistUsuarios() {
     .filter(function (n, i, arr) { return n && arr.indexOf(n) === i; });
   return '<datalist id="lista-resp-tecnico">' + nomes.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
 }
-/** Lista suspensa "Setor demandante" (Administração > Setores). Mantém um valor antigo que não esteja na lista. */
-function selectSetor(sel, dis) {
-  var l = (S.ctx.setores || []).slice();
-  if (sel && l.indexOf(sel) < 0) l.unshift(sel);
-  return '<select name="setorDemandante"' + (dis || '') + '><option value="">Selecione…</option>' + l.map(function (n) {
-    return '<option value="' + esc(n) + '"' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>';
-  }).join('') + '</select>';
+/**
+ * Unidade demandante: lista com pesquisa (aba "Unidades Demandantes"). Ao digitar, a lista filtra pela
+ * sigla ou pelo nome; o valor gravado é a sigla (UNI_Sigla). Sem a aba, vira um campo de texto.
+ */
+function comboUnidade(nome, valor, dis) {
+  if (!(S.ctx.unidades || []).length) return '<input name="' + esc(nome) + '" value="' + esc(valor || '') + '"' + (dis || '') + '>';
+  return '<div class="combo"><input name="' + esc(nome) + '" value="' + esc(valor || '') + '" data-combo="unidades" autocomplete="off" ' +
+    'placeholder="Digite a sigla ou o nome da unidade" role="combobox" aria-autocomplete="list"' + (dis || '') + '>' +
+    '<div class="combo-lista oculto" role="listbox"></div></div>';
 }
+var Combo = {
+  MAX: 80,
+  _norm: function (t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); },
+  filtrar: function (texto) {
+    var q = this._norm(texto);
+    var l = S.ctx.unidades || [];
+    if (!q) return l.slice();
+    var self = this;
+    var r = l.map(function (u) {
+      var s = self._norm(u.sigla), d = self._norm(u.descricao);
+      var p = s === q ? 0 : s.indexOf(q) === 0 ? 1 : s.indexOf(q) >= 0 ? 2 : d.indexOf(q) >= 0 ? 3 : -1;
+      return { u: u, p: p };
+    }).filter(function (x) { return x.p >= 0; });
+    r.sort(function (a, b) { return a.p - b.p || a.u.sigla.localeCompare(b.u.sigla); });
+    return r.map(function (x) { return x.u; });
+  },
+  lista: function (inp) { return inp.parentNode.querySelector('.combo-lista'); },
+  mostrar: function (inp, todos) {
+    var achados = this.filtrar(todos ? '' : inp.value);
+    var caixa = this.lista(inp);
+    caixa.innerHTML = achados.length ? achados.slice(0, this.MAX).map(function (u, i) {
+      return '<div class="combo-item' + (i === 0 ? ' ativo' : '') + '" role="option" data-sigla="' + esc(u.sigla) + '"><b>' + esc(u.sigla) + '</b>' +
+        (u.descricao && u.descricao !== u.sigla ? ' <span>' + esc(u.descricao) + '</span>' : '') + '</div>';
+    }).join('') + (achados.length > this.MAX ? '<div class="combo-mais">+ ' + (achados.length - this.MAX) + ' unidades: continue digitando para filtrar</div>' : '')
+      : '<div class="combo-mais">Nenhuma unidade encontrada para “' + esc(inp.value) + '”</div>';
+    caixa.classList.remove('oculto');
+    inp.setAttribute('aria-expanded', 'true');
+  },
+  esconder: function (inp) {
+    this.lista(inp).classList.add('oculto');
+    inp.setAttribute('aria-expanded', 'false');
+  },
+  escolher: function (inp, sigla) {
+    var mudou = inp.value !== sigla;
+    inp.value = sigla;
+    inp.classList.remove('campo-destacado');
+    this.esconder(inp);
+    if (mudou) inp.dispatchEvent(new Event('change', { bubbles: true }));
+  },
+  mover: function (inp, passo) {
+    var itens = Array.prototype.slice.call(this.lista(inp).querySelectorAll('.combo-item'));
+    if (!itens.length) return;
+    var i = itens.findIndex(function (x) { return x.classList.contains('ativo'); });
+    var n = Math.max(0, Math.min(itens.length - 1, i + passo));
+    itens.forEach(function (x, k) { x.classList.toggle('ativo', k === n); });
+    itens[n].scrollIntoView({ block: 'nearest' });
+  },
+  /** Ao sair do campo: só vale uma sigla da lista (o texto digitado é trocado pela única opção que sobrou, se houver). */
+  validar: function (inp) {
+    this.esconder(inp);
+    var t = inp.value.trim();
+    if (!t) return;
+    var exata = (S.ctx.unidades || []).filter(function (u) { return u.sigla.toLowerCase() === t.toLowerCase(); })[0];
+    var achados = exata ? [exata] : this.filtrar(t);
+    if (achados.length === 1) { this.escolher(inp, achados[0].sigla); return; }
+    inp.value = '';
+    inp.classList.add('campo-destacado');
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    toast(achados.length ? 'Mais de uma unidade corresponde a “' + t + '”: escolha uma na lista.' : 'Unidade “' + t + '” não está na lista.', true);
+  }
+};
+document.addEventListener('focusin', function (ev) { if (ev.target.dataset && ev.target.dataset.combo) Combo.mostrar(ev.target, true); });
+document.addEventListener('input', function (ev) { if (ev.target.dataset && ev.target.dataset.combo) Combo.mostrar(ev.target); });
+document.addEventListener('focusout', function (ev) { if (ev.target.dataset && ev.target.dataset.combo) Combo.validar(ev.target); });
+document.addEventListener('keydown', function (ev) {
+  var inp = ev.target;
+  if (!inp.dataset || !inp.dataset.combo) return;
+  var aberta = !Combo.lista(inp).classList.contains('oculto');
+  if (ev.key === 'ArrowDown') { ev.preventDefault(); if (!aberta) Combo.mostrar(inp); else Combo.mover(inp, 1); }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); Combo.mover(inp, -1); }
+  else if (ev.key === 'Enter' && aberta) {
+    ev.preventDefault();
+    var at = Combo.lista(inp).querySelector('.combo-item.ativo');
+    if (at) Combo.escolher(inp, at.dataset.sigla);
+  } else if (ev.key === 'Escape' && aberta) { ev.preventDefault(); ev.stopPropagation(); Combo.esconder(inp); }
+}, true);
+// mousedown (antes do focusout): escolhe sem perder o foco no meio
+document.addEventListener('mousedown', function (ev) {
+  var it = ev.target.closest && ev.target.closest('.combo-item');
+  if (!it) return;
+  ev.preventDefault();
+  Combo.escolher(it.closest('.combo').querySelector('input'), it.dataset.sigla);
+});
 function opcoesTiposDoc(sel) {
   return S.ctx.tiposDocumento.map(function (t) {
     return '<option value="' + esc(t.codigo) + '"' + (t.codigo === sel ? ' selected' : '') + '>' + esc(t.nome) + '</option>';

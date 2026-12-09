@@ -269,6 +269,13 @@
   .campo-destacado { border-color: var(--azul) !important; box-shadow: 0 0 0 4px var(--azul-c) !important; }
   .rodape-etapa { display: flex; align-items: flex-end; gap: 12px; }
   .rodape-etapa .obs { flex: 1; } .rodape-etapa label { margin-top: 0; }
+  .combo { position: relative; }
+  .combo-lista { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); max-height: 280px; overflow-y: auto;
+    background: var(--sup); border: 1px solid var(--borda-forte); border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, .14); }
+  .combo-item { padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .combo-item span { color: var(--suave); font-size: 12px; }
+  .combo-item.ativo, .combo-item:hover { background: var(--azul-c); }
+  .combo-mais { padding: 7px 12px; font-size: 12px; color: var(--suave); }
   details.proposta { margin-top: 12px; }
   details.proposta > summary { list-style: none; display: inline-flex; }
   details.proposta > summary::-webkit-details-marker { display: none; }

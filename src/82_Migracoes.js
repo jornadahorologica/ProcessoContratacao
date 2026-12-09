@@ -849,6 +849,15 @@ var Migracoes = {
           try { DocumentoService.incluirArquivosPadrao(p, null); } catch (e) { console.error('Portaria 94 (' + p.numero + '): ' + e); }
         });
       }
+    },
+    {
+      versao: 16,
+      descricao: 'Unidade demandante (DFD) escolhida na lista da aba "Unidades Demandantes" (UNI_Sigla), com pesquisa ao digitar',
+      aplicar: function (M) {
+        M.ajustarCampo('CONTRATACAO', 'DFD', 'unidadeDemandante', {
+          tipo: 'unidade', ajuda: 'Digite a sigla ou parte do nome para filtrar a lista (aba "Unidades Demandantes").'
+        });
+      }
     }
   ]
 };

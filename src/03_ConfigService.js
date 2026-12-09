@@ -34,6 +34,7 @@ var ConfigService = {
       Db.precarregar(abas);
     }
     var cfg = {};
+    try { cfg.unidades = this._lerUnidades(); } catch (e) { cfg.unidades = []; }
     var faltando = false;
     TABELAS_CONFIG.forEach(function (t) {
       if (abas.indexOf(t) < 0 || !Db.planilha().getSheetByName(t)) { cfg[t] = []; faltando = true; return; }
@@ -122,10 +123,34 @@ var ConfigService = {
     return this.ordenar_(this.carregar().cfg_Fases);
   },
 
-  /** Setores ativos (lista suspensa "Setor demandante"), na ordem configurada. */
-  setores: function () {
-    return this.ordenar_((this.carregar().cfg_Setores || []).filter(function (s) { return s.ativo !== false && s.nome; }))
-      .map(function (s) { return s.nome; });
+  /** Unidades demandantes [{sigla, descricao}] da aba "Unidades Demandantes" (ordem alfabética da sigla). */
+  unidades: function () {
+    return this.carregar().unidades || [];
+  },
+
+  /** Lê a aba "Unidades Demandantes" pelos títulos das colunas (UNI_Sigla, UNI_Descricao). */
+  _lerUnidades: function () {
+    var sh = Db.planilha().getSheetByName(ABA_UNIDADES.nome);
+    if (!sh || sh.getLastRow() < 2) return [];
+    var v = sh.getDataRange().getValues();
+    var cab = v[0].map(function (x) { return String(x).trim(); });
+    var iS = cab.indexOf(ABA_UNIDADES.sigla), iD = cab.indexOf(ABA_UNIDADES.descricao);
+    if (iS < 0) return [];
+    var vistos = {};
+    var lista = [];
+    v.slice(1).forEach(function (l) {
+      var s = String(l[iS] || '').trim();
+      if (!s || vistos[s]) return;
+      vistos[s] = true;
+      lista.push({ sigla: s, descricao: iD >= 0 ? String(l[iD] || '').trim() : '' });
+    });
+    lista.sort(function (a, b) { return a.sigla.localeCompare(b.sigla); });
+    return lista;
+  },
+
+  siglaValida: function (sigla) {
+    var l = this.unidades();
+    return !l.length || l.some(function (u) { return u.sigla === sigla; });
   },
 
   usuarios: function () {

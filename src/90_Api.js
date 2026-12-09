@@ -13,7 +13,7 @@ var API = {
       fluxos: ConfigService.fluxos().map(function (f) { return { id: f.id, nome: f.nome }; }),
       fases: ConfigService.fases(),
       tiposDocumento: ConfigService.tiposDocumento().map(function (t) { return { codigo: t.codigo, nome: t.nome, soAnexo: !!t.soAnexo }; }),
-      setores: ConfigService.setores(),
+      unidades: ConfigService.unidades(),
       usuarios: ConfigService.usuarios().filter(function (x) { return x.ativo; })
         .map(function (x) { return { email: x.email, nome: x.nome, setor: x.setor }; }),
       metodosMapa: PesquisaPrecoService.METODOS,
@@ -78,8 +78,6 @@ var API = {
   responderDiligencia: ['E', function (id, resposta, documentoId) { return DiligenciaService.responder(id, resposta, documentoId); }],
 
   listarUsuarios: ['A', function () { return repo('cfg_Usuarios').todos(); }],
-  listarSetores: ['A', function () { return Db.planilha().getSheetByName('cfg_Setores') ? ConfigService.ordenar_(repo('cfg_Setores').todos()) : []; }],
-  salvarSetores: ['A', function (nomes) { return ProcessoService.salvarSetores(nomes); }],
   salvarUsuario: ['A', function (u) {
     var email = String(u.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw Utils.erro('E-mail inválido.');

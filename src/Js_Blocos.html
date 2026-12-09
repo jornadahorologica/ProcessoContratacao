@@ -135,6 +135,7 @@ function campoHtml(c, valor, ed, dentroDaSecao) {
     case 'data': inp = '<input type="date" name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>'; break;
     case 'email': inp = '<input type="email" name="' + esc(c.chave) + '" value="' + esc(v) + '"' + dis + '>'; break;
     case 'tabela': inp = tabelaCampoHtml(c, v, ed); break;
+    case 'unidade': inp = comboUnidade(c.chave, v, dis); break;
     case 'multipla': {
       var marcados = String(v).split(';').map(function (x) { return x.trim(); });
       inp = '<div class="multipla">' + String(c.opcoes || '').split(';').filter(String).map(function (o) {

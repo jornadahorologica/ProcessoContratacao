@@ -26,6 +26,11 @@ function backend() {
   fs.readdirSync(SRC).filter((f) => f.endsWith('.js')).sort()
     .forEach((f) => vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f }));
   ctx.setup();
+  // Aba "Unidades Demandantes" (mantida pela equipe na planilha)
+  const aba = ctx.Db.planilha().insertSheet('Unidades Demandantes');
+  [['UNI_ID', 'UNI_Sigla', 'UNI_Descricao'], ['1', 'SEFAZ', 'SECRETARIA DA FAZENDA'], ['2', 'COTIC', 'COORDENADORIA DE TECNOLOGIA DA INFORMAÇÃO'],
+    ['3', 'CESOP', 'CÉLULA DE SOLUÇÕES E PROJETOS'], ['4', 'ASCOI', 'ASSESSORIA DE CONTROLE INTERNO E OUVIDORIA']].forEach((l) => aba.appendRow(l));
+  vm.runInContext('Db.gravar(); ConfigService.limparCache();', ctx);
   const fn = (metodo, args, tela) => {
     vm.runInContext('Db.gravar(); _repos = {}; ConfigService._memo = null; Auth._usuario = null; Db._ss = null; Db._sheets = {}; Db._id = null; Utils._props = null; Workflow._cacheAlc = null;', ctx);
     return ctx.apiCall(metodo, args, tela);
@@ -75,7 +80,6 @@ function montarHtml() {
   await page.exposeFunction('__api', (m, a, t) => api(m, a, t));
   const html = montarHtml();
   await page.route('http://app.local/**', (r) => r.fulfill({ contentType: 'text/html', body: html }));
-  await api('salvarSetores', [['CESOP', 'COTIC']]);
   await page.goto('http://app.local/exec');
   const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
   const esperarHash = (h) => page.waitForFunction((esp) => decodeURIComponent(location.hash) === esp, h);
@@ -90,8 +94,23 @@ function montarHtml() {
   await page.fill('[name=titulo]', 'Novo contrato SGS');
   await page.fill('[name=objeto]', 'Sustentação e evolução do SGS');
   await page.selectOption('[name=naturezaObjeto]', 'Serviço');
-  // Setor demandante: lista suspensa (Administração > Setores demandantes)
-  await page.selectOption('#form-novo select[name=setorDemandante]', 'COTIC');
+  // Setor demandante: lista com pesquisa (filtra pela sigla ou pelo nome ao digitar)
+  const setor = '#form-novo [name=setorDemandante]';
+  await page.click(setor);
+  await page.waitForSelector('#form-novo .combo-lista .combo-item');
+  if ((await page.$$('#form-novo .combo-item')).length !== 4) throw new Error('Ao entrar no campo, a lista deveria mostrar todas as unidades');
+  await page.fill(setor, 'informa');
+  await page.waitForFunction(() => document.querySelectorAll('#form-novo .combo-item').length === 1);
+  await foto('22-setor-pesquisa');
+  await page.click('#form-novo .combo-item:has-text("COTIC")');
+  if (await page.inputValue(setor) !== 'COTIC') throw new Error('Unidade escolhida deveria gravar a sigla');
+  // Digitado e não escolhido: sem opção na lista, o campo é limpo ao sair
+  await page.fill(setor, 'xyz');
+  await page.click('[name=titulo]');
+  if (await page.inputValue(setor) !== '') throw new Error('Unidade fora da lista deveria ser limpa');
+  await page.fill(setor, 'cotic');
+  await page.keyboard.press('Enter');
+  if (await page.inputValue(setor) !== 'COTIC') throw new Error('Enter deveria escolher a unidade destacada');
   await page.waitForSelector('a.logo-externo[href="https://suite.ce.gov.br/"] img');
   if (await page.inputValue('[name=responsavelTecnico]') !== 'Daniel Boyadijan') throw new Error('Responsável técnico padrão ausente');
   await foto('0-novo-processo');

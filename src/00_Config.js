@@ -138,7 +138,7 @@ var SCHEMA = {
   cfg_Pastas: ['id', 'fluxoId', 'nome', 'ordem:n'],
   cfg_Fases: ['codigo', 'nome', 'ordem:n'],
   cfg_Usuarios: ['email', 'nome', 'setor', 'papel', 'ativo:b'],
-  // Lista suspensa "Setor demandante" (Novo processo e Dados do processo)
+  // Antiga lista de setores (migração 14); substituída pela aba "Unidades Demandantes"
   cfg_Setores: ['nome', 'ativo:b', 'ordem:n'],
 
   // ---------------------------------------------------------------- Operação
@@ -163,4 +163,10 @@ var SCHEMA = {
 
 /** Abas de configuração (lidas em bloco e guardadas em cache). */
 var TABELAS_CONFIG = ['cfg_Fluxos', 'cfg_Etapas', 'cfg_Transicoes', 'cfg_Campos',
-  'cfg_ChecklistItens', 'cfg_DocumentosTipo', 'cfg_Pastas', 'cfg_Fases', 'cfg_Usuarios', 'cfg_Assinaturas', 'cfg_Setores'];
+  'cfg_ChecklistItens', 'cfg_DocumentosTipo', 'cfg_Pastas', 'cfg_Fases', 'cfg_Usuarios', 'cfg_Assinaturas'];
+
+/**
+ * Aba mantida pela equipe na planilha do banco (não é criada nem formatada pelo sistema):
+ * lista das unidades para "Setor demandante" / "Unidade demandante". O valor gravado é UNI_Sigla.
+ */
+var ABA_UNIDADES = { nome: 'Unidades Demandantes', sigla: 'UNI_Sigla', descricao: 'UNI_Descricao' };

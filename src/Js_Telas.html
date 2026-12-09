@@ -119,7 +119,7 @@ function vNovo() {
     '<label>Natureza do objeto <span class="obrig">*</span></label><select name="naturezaObjeto"><option value="">Selecione…</option>' +
     '<option value="Serviço">Serviço — referente a “contratação” (ex.: desenvolvimento de sistemas, suporte)</option>' +
     '<option value="Bem">Bem — referente a “aquisição” (ex.: microcomputadores, mobiliário, eletrônicos)</option></select>' +
-    '<label>Setor demandante</label>' + selectSetor('') +
+    '<label>Setor demandante</label>' + comboUnidade('setorDemandante', '') +
     '<div class="linha"><div><label>NUP (Número do Processo no SUITE)</label><input name="numeroSuite" placeholder="Se já houver"></div>' +
     '<div style="flex:0 0 240px"><label>Data de abertura no SUITE</label><input type="date" name="dataAberturaSuite"></div></div>' +
     '<p class="ajuda">Informando o NUP e a data, a etapa "Abrir processo SUITE" é concluída automaticamente e o processo já começa no DFD.</p>' +
