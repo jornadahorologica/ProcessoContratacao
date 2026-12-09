@@ -104,7 +104,7 @@ var API = {
   situacaoConfiguracao: ['A', function () { return Migracoes.situacao(); }],
   atualizarConfiguracao: ['A', function () { return atualizarConfiguracao_(); }],
   verificarArquivos: ['A', function () { return VerificacaoArquivos.verificar(); }],
-  errosRecentes: ['A', function () { return LogErros.recentes(30); }]
+  errosRecentes: ['A', function () { return { erros: LogErros.recentes(30), codigos: Utils.ERROS }; }]
 };
 
 var NIVEIS_ESCRITA = { E: true, G: true, A: true };
@@ -148,4 +148,4 @@ function apiCall(metodo, args, tela) {
   }
 }
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['90_Api.gs'] = 'e16bd32f10'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['90_Api.gs'] = '5f8d399611'; // gerado por tools/versoes.js

@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Base.html ff355276c4 -->
+<!-- versao-arquivo: Js_Base.html 5c13c90b8e -->
 <script>
 /* Js_Base — Base: estado, chamadas ao servidor, utilitários, ícones, avisos e pop-ups. */
 /* =========================================================================
@@ -27,9 +27,9 @@ function chamarServidor_(metodo, args, tela) {
 function erroDeConexao_(e) {
   var t = String((e && e.message) || e || '');
   console.error('Falha na chamada ao servidor: ' + t);
-  if (/network|failed to fetch|conex|offline/i.test(t)) return 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
-  if (/authoriz|autoriza|401|sign in|login/i.test(t)) return 'Sua sessão do Google expirou. Recarregue a página (F5) e entre de novo.';
-  return 'Não foi possível falar com o servidor (tempo esgotado ou falha temporária do Google). Tente de novo; se continuar, recarregue a página.';
+  if (/network|failed to fetch|conex|offline/i.test(t)) return 'Sem conexão com o servidor. Verifique a internet e tente de novo (código NET-01).';
+  if (/authoriz|autoriza|401|sign in|login/i.test(t)) return 'Sua sessão do Google expirou. Recarregue a página (F5) e entre de novo (código NET-02).';
+  return 'Não foi possível falar com o servidor (tempo esgotado ou falha temporária do Google). Tente de novo; se continuar, recarregue a página (código NET-03).';
 }
 
 /**

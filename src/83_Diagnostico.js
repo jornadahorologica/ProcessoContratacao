@@ -3,8 +3,8 @@
  *  - VerificacaoArquivos: confere se cada arquivo do Apps Script está na versão do
  *    manifesto (99_Versao.gs, gerado por tools/versoes.js) — aponta arquivos
  *    desatualizados ou faltando depois de uma atualização manual.
- *  - LogErros: registra erros inesperados com um código curto, mostrado ao usuário
- *    no lugar da mensagem técnica (o detalhe fica na aba LogErros).
+ *  - LogErros: registra erros inesperados com o código fixo (Utils.ERROS) e um número de
+ *    ocorrência, mostrados ao usuário no lugar da mensagem técnica (o detalhe fica na aba LogErros).
  */
 var VerificacaoArquivos = {
   /** Só os .gs (rápido: não lê arquivos). Lista de nomes com problema. */
@@ -63,8 +63,8 @@ var LogErros = {
   ABA: 'LogErros',
   MAX_LINHAS: 2000,
 
-  /** Registra o erro e devolve o código mostrado ao usuário. Nunca falha. */
-  registrar: function (e, operacao) {
+  /** Registra o erro e devolve o número da ocorrência mostrado ao usuário. Nunca falha. */
+  registrar: function (e, operacao, tipo) {
     var codigo = Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
     var msg = e && e.message ? e.message : String(e);
     console.error('[' + codigo + '] ' + (operacao || '') + ': ' + ((e && e.stack) || msg));
@@ -73,7 +73,7 @@ var LogErros = {
       if (sh) {
         var email = '';
         try { email = Session.getActiveUser().getEmail(); } catch (x) { /* sem e-mail */ }
-        sh.appendRow([codigo, Utils.agora(), email, operacao || '', msg, String((e && e.stack) || '').slice(0, 4000)]);
+        sh.appendRow([codigo, Utils.agora(), email, operacao || '', msg, String((e && e.stack) || '').slice(0, 4000), tipo || '']);
         if (sh.getLastRow() > this.MAX_LINHAS + 1) sh.deleteRows(2, sh.getLastRow() - 1 - this.MAX_LINHAS);
       }
     } catch (x) { console.error('LogErros: não foi possível registrar: ' + x); }
@@ -85,11 +85,11 @@ var LogErros = {
     var sh = Db.planilha().getSheetByName(this.ABA);
     if (!sh || sh.getLastRow() < 2) return [];
     var qtd = Math.min(n || 30, sh.getLastRow() - 1);
-    var linhas = sh.getRange(sh.getLastRow() - qtd + 1, 1, qtd, 5).getDisplayValues();
+    var linhas = sh.getRange(sh.getLastRow() - qtd + 1, 1, qtd, 7).getDisplayValues();
     return linhas.reverse().map(function (l) {
-      return { codigo: l[0], dataHora: l[1], usuario: l[2], operacao: l[3], mensagem: l[4] };
+      return { codigo: l[0], dataHora: l[1], usuario: l[2], operacao: l[3], mensagem: l[4], tipo: l[6] };
     });
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['83_Diagnostico.gs'] = '9d4b3007fb'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['83_Diagnostico.gs'] = 'f7b1bdf2a5'; // gerado por tools/versoes.js

@@ -949,7 +949,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   env.ctx.DocumentApp.create = () => { throw new Error('Sem autorização para o Google Docs'); };
   const r = env.ok('concluirTarefa', dfd.id, '');
   env.ctx.DocumentApp.create = criar;
-  assert.match(r.aviso, /Sem permissão ou autorização para acessar o Google Drive\/Docs\. .*\(código [0-9A-F]{6}\)/);
+  assert.match(r.aviso, /Sem permissão ou autorização para acessar o Google Drive\/Docs\. .*\(código DRV-01 · [0-9A-F]{6}\)/);
   assert.deepStrictEqual(ativas(env, p.id), ['CONSULTA_ETICE']);
 
   // Instrução: o DFD sem assinaturas aparece como pendente, com os signatários
@@ -1431,22 +1431,30 @@ teste('Versão dos arquivos, erros com código e salvamento automático', () => 
   assert.deepStrictEqual(v.arquivos.filter((a) => a.situacao !== 'OK').map((a) => a.nome + ':' + a.situacao), ['01_Utils.gs:DIFERENTE', '27_Modelos.gs:FALTANDO']);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').arquivosDesatualizados)), ['01_Utils.gs', '27_Modelos.gs']);
 
-  // Erro inesperado: mensagem compreensível + código; detalhe técnico na aba LogErros
+  // Erro inesperado com arquivos desatualizados: SIS-02 (código fixo) + ocorrência; detalhe técnico na aba LogErros
   const painel = S.ProcessoService.painel;
-  S.ProcessoService.painel = () => { throw new TypeError('Utils.dataExtenso is not a function'); };
-  const msg = env.falha('painel');
-  S.ProcessoService.painel = painel;
-  assert.match(msg, /^Ocorreu um erro inesperado no sistema\. .*\(código ([0-9A-F]{6})\)\./);
+  const falhar = (erro) => { S.ProcessoService.painel = () => { throw erro; }; const m = env.falha('painel'); S.ProcessoService.painel = painel; return m; };
+  const msg = falhar(new TypeError('Utils.dataExtenso is not a function'));
+  assert.match(msg, /^O sistema está com arquivo\(s\) desatualizado\(s\) no Apps Script: 01_Utils\.gs, 27_Modelos\.gs\. Avise o administrador \(código SIS-02 · ([0-9A-F]{6})\)\.$/);
   assert.doesNotMatch(msg, /is not a function/);
-  assert.match(msg, /desatualizado\(s\): 01_Utils\.gs, 27_Modelos\.gs\./);
-  const codigo = msg.match(/código ([0-9A-F]{6})/)[1];
-  const log = env.ok('errosRecentes');
-  assert.strictEqual(log[0].codigo, codigo);
-  assert.strictEqual(log[0].operacao, 'painel');
-  assert.strictEqual(log[0].mensagem, 'Utils.dataExtenso is not a function');
+  const ocorrencia = msg.match(/SIS-02 · ([0-9A-F]{6})/)[1];
+  let log = env.ok('errosRecentes');
+  assert.strictEqual(log.erros[0].codigo, ocorrencia);
+  assert.strictEqual(log.erros[0].tipo, 'SIS-02');
+  assert.strictEqual(log.erros[0].operacao, 'painel');
+  assert.strictEqual(log.erros[0].mensagem, 'Utils.dataExtenso is not a function');
+  // Tabela de referência: todos os códigos com significado e o que fazer
+  assert.deepStrictEqual(log.codigos.map((c) => c.codigo), ['DRV-01', 'DRV-02', 'GOO-01', 'SIS-01', 'SIS-02', 'NET-01', 'NET-02', 'NET-03']);
+  assert.ok(log.codigos.every((c) => c.nome && c.mensagem && c.fazer));
+  // Outros tipos (o aviso de arquivos desatualizados acompanha)
+  assert.match(falhar(new Error('Exception: No item with the given ID could be found.')), /^Um arquivo ou pasta .*\(código DRV-02 · [0-9A-F]{6}\)\. Atenção: arquivo\(s\) do sistema desatualizado\(s\)/);
+  S.VERSAO_ARQUIVOS['01_Utils.gs'] = certo;
+  S.VERSAO_ARQUIVOS['27_Modelos.gs'] = v.arquivos && JSON.parse(JSON.stringify(S.VERSAO_ESPERADA.arquivos))['27_Modelos.gs'];
+  assert.match(falhar(new Error('Exceeded maximum execution time')), /^O Google demorou .*\(código GOO-01 · [0-9A-F]{6}\)\.$/);
+  assert.match(falhar(new TypeError('x is not a function')), /^Ocorreu um erro inesperado no sistema\. .*\(código SIS-01 · [0-9A-F]{6}\)\.$/);
+  assert.strictEqual(env.ok('errosRecentes').erros[0].tipo, 'SIS-01');
   // Erros de negócio continuam como estão (sem código)
   assert.strictEqual(env.falha('excluirProcesso', 'nao-existe', 'x').indexOf('código'), -1);
-  S.VERSAO_ARQUIVOS['01_Utils.gs'] = certo;
 
   // Salvamento automático: grava os dados sem encher o histórico
   const p = env.ok('criarProcesso', { titulo: 'Auto', objeto: 'Serviços de TI' });

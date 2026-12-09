@@ -79,29 +79,63 @@ var Utils = {
   },
 
   /**
+   * Códigos fixos de erro (tabela de referência — também exibida em Administração).
+   * O usuário vê "mensagem (código TIPO · OCORRÊNCIA)"; a ocorrência localiza o registro na aba LogErros.
+   * NET-*: falhas de conexão detectadas no navegador (não chegam ao servidor, sem ocorrência).
+   */
+  ERROS: [
+    { codigo: 'DRV-01', nome: 'Sem permissão no Google Drive/Docs',
+      mensagem: 'Sem permissão ou autorização para acessar o Google Drive/Docs. Confira o compartilhamento ou avise o administrador',
+      fazer: 'Conferir se o usuário tem acesso à pasta/arquivo (Administração > Liberar acesso de todos às pastas) e se o script foi autorizado no editor.' },
+    { codigo: 'DRV-02', nome: 'Arquivo ou pasta não encontrado',
+      mensagem: 'Um arquivo ou pasta do Google Drive usado nesta operação não foi encontrado (pode ter sido excluído ou movido). Avise o administrador',
+      fazer: 'Ver na aba LogErros qual arquivo falhou; restaurar da lixeira do Drive ou corrigir o ID na configuração (ex.: arquivoPadraoId, modelo na pasta Templates).' },
+    { codigo: 'GOO-01', nome: 'Limite de uso ou tempo do Google',
+      mensagem: 'O Google demorou para responder ou atingiu um limite de uso. Aguarde alguns instantes e tente de novo',
+      fazer: 'Aguardar alguns minutos e repetir. Se for frequente, verificar as cotas do Apps Script da conta.' },
+    { codigo: 'SIS-01', nome: 'Erro interno do sistema',
+      mensagem: 'Ocorreu um erro inesperado no sistema. Tente de novo; se continuar, avise o administrador',
+      fazer: 'Ver a mensagem técnica na aba LogErros (pela ocorrência) e encaminhar para correção.' },
+    { codigo: 'SIS-02', nome: 'Arquivos do sistema desatualizados',
+      mensagem: 'O sistema está com arquivo(s) desatualizado(s) no Apps Script',
+      fazer: 'Administração > Arquivos do sistema: substituir os arquivos apontados pelos do pacote mais recente (sempre junto com o 99_Versao.gs) e criar nova versão da implantação.' },
+    { codigo: 'NET-01', nome: 'Sem conexão',
+      mensagem: 'Sem conexão com o servidor. Verifique a internet e tente de novo',
+      fazer: 'Verificar a internet/VPN do usuário.' },
+    { codigo: 'NET-02', nome: 'Sessão expirada',
+      mensagem: 'Sua sessão do Google expirou. Recarregue a página (F5) e entre de novo',
+      fazer: 'Recarregar a página e entrar de novo com a conta institucional.' },
+    { codigo: 'NET-03', nome: 'Servidor não respondeu',
+      mensagem: 'Não foi possível falar com o servidor (tempo esgotado ou falha temporária do Google). Tente de novo; se continuar, recarregue a página',
+      fazer: 'Repetir; se persistir, recarregar a página. Operações muito longas podem passar do tempo máximo do Apps Script (6 min).' }
+  ],
+
+  /** Tipo de um erro inesperado: código da tabela ERROS. */
+  tipoErro: function (e, desatualizados) {
+    var t = String((e && e.message) || e || '');
+    if (/permiss|autoriza|authoriz|access denied|acesso negado|not have access|não tem acesso/i.test(t)) return 'DRV-01';
+    if (/no item with the given id|not found|could not be found|não (foi )?encontrad/i.test(t)) return 'DRV-02';
+    if (/too many times|exceeded maximum execution|timed out|tempo limite|quota|rate limit|service unavailable|indisponível|try again later/i.test(t)) return 'GOO-01';
+    if (desatualizados && desatualizados.length && /is not a function|is not defined|of undefined|of null/i.test(t)) return 'SIS-02';
+    return 'SIS-01';
+  },
+
+  /**
    * Mensagem para o usuário: erros de negócio (Utils.erro) como estão; erros inesperados
-   * viram um texto compreensível com um código — o detalhe técnico vai para a aba LogErros.
+   * viram o texto do código fixo (Utils.ERROS) + a ocorrência — o detalhe técnico vai para a aba LogErros.
    */
   mensagemErro: function (e, operacao) {
     if (e && e.negocio) return e.message;
-    var codigo = typeof LogErros !== 'undefined' ? LogErros.registrar(e, operacao) : '';
-    var t = String((e && e.message) || e || '');
-    var msg;
-    if (/permiss|autoriza|authoriz|access denied|acesso negado|not have access|não tem acesso/i.test(t)) {
-      msg = 'Sem permissão ou autorização para acessar o Google Drive/Docs. Confira o compartilhamento ou avise o administrador';
-    } else if (/no item with the given id|not found|could not be found|não (foi )?encontrad/i.test(t)) {
-      msg = 'Um arquivo ou pasta do Google Drive usado nesta operação não foi encontrado (pode ter sido excluído ou movido). Avise o administrador';
-    } else if (/too many times|exceeded maximum execution|timed out|tempo limite|quota|rate limit|service unavailable|indisponível|try again later/i.test(t)) {
-      msg = 'O Google demorou para responder ou atingiu um limite de uso. Aguarde alguns instantes e tente de novo';
-    } else {
-      msg = 'Ocorreu um erro inesperado no sistema. Tente de novo; se continuar, avise o administrador';
-    }
-    msg += codigo ? ' (código ' + codigo + ').' : '.';
+    var velhos = [];
+    try { velhos = typeof VerificacaoArquivos !== 'undefined' ? VerificacaoArquivos.scriptsDesatualizados() : []; } catch (x) { /* indisponível */ }
+    var tipo = this.tipoErro(e, velhos);
+    var ocorrencia = typeof LogErros !== 'undefined' ? LogErros.registrar(e, operacao, tipo) : '';
+    var def = this.ERROS.filter(function (x) { return x.codigo === tipo; })[0];
+    var lista = velhos.slice(0, 5).join(', ') + (velhos.length > 5 ? '…' : '');
+    var msg = def.mensagem + (tipo === 'SIS-02' ? ': ' + lista + '. Avise o administrador' : '');
+    msg += ' (código ' + tipo + (ocorrencia ? ' · ' + ocorrencia : '') + ').';
     // Causa comum depois de uma atualização manual: algum arquivo do Apps Script ficou na versão antiga
-    try {
-      var velhos = typeof VerificacaoArquivos !== 'undefined' ? VerificacaoArquivos.scriptsDesatualizados() : [];
-      if (velhos.length) msg += ' Atenção: arquivo(s) do sistema desatualizado(s): ' + velhos.slice(0, 5).join(', ') + (velhos.length > 5 ? '…' : '') + '.';
-    } catch (x) { /* verificação indisponível */ }
+    if (velhos.length && tipo !== 'SIS-02') msg += ' Atenção: arquivo(s) do sistema desatualizado(s): ' + lista + '.';
     return msg;
   },
 
@@ -158,4 +192,4 @@ var Utils = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['01_Utils.gs'] = '1917a275ac'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['01_Utils.gs'] = 'e5ed73c2c7'; // gerado por tools/versoes.js

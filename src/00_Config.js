@@ -162,7 +162,7 @@ var SCHEMA = {
     'status', 'respondidoEm', 'documentoId', 'resposta', 'criadoEm', 'criadoPor'],
   Historico: ['id', 'processoId', 'tarefaId', 'dataHora', 'usuario', 'acao', 'detalhe'],
   // Erros inesperados (código mostrado ao usuário → detalhe técnico). Gravada direto, fora da transação.
-  LogErros: ['codigo', 'dataHora', 'usuario', 'operacao', 'mensagem', 'detalhe']
+  LogErros: ['codigo', 'dataHora', 'usuario', 'operacao', 'mensagem', 'detalhe', 'tipo']
 };
 
 /** Abas de configuração (lidas em bloco e guardadas em cache). */
@@ -175,4 +175,4 @@ var TABELAS_CONFIG = ['cfg_Fluxos', 'cfg_Etapas', 'cfg_Transicoes', 'cfg_Campos'
  */
 var ABA_UNIDADES = { nome: 'Unidades Demandantes', sigla: 'UNI_Sigla', descricao: 'UNI_Descricao' };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['00_Config.gs'] = '4cd0065424'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['00_Config.gs'] = '321dff762b'; // gerado por tools/versoes.js

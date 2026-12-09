@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Admin.html 6b836db244 -->
+<!-- versao-arquivo: Js_Admin.html e7e70a61a0 -->
 <script>
 /* Js_Admin — Administração e atualizações da configuração. */
 // ------------------------------------------------------------------ ADMIN
@@ -29,8 +29,10 @@ function cartaoDiagnostico() {
     '<p class="ajuda">Confere se cada arquivo colado no Apps Script está na versão do pacote mais recente.</p>' +
     '<div id="diag-arquivos"><div class="carregando">Verificando…</div></div>' +
     '<button class="btn sec" data-acao="verificarArquivos" style="margin-top:10px">' + ic('atualizar', 15) + 'Verificar de novo</button>' +
-    '<h3 style="margin-top:18px">Erros recentes</h3><p class="ajuda">O código aparece para o usuário na mensagem de erro; o detalhe técnico fica na aba LogErros da planilha.</p>' +
-    '<div id="diag-erros"><div class="carregando">Carregando…</div></div></div>';
+    '<h3 style="margin-top:18px">Erros recentes</h3><p class="ajuda">O usuário vê o código do erro e o nº da ocorrência (ex.: DRV-01 · 5A7377); ' +
+    'o detalhe técnico fica na aba LogErros da planilha.</p>' +
+    '<div id="diag-erros"><div class="carregando">Carregando…</div></div>' +
+    '<details style="margin-top:14px"><summary><b>Tabela de códigos de erro</b></summary><div id="diag-codigos"></div></details></div>';
 }
 
 function carregarDiagnostico() {
@@ -47,13 +49,18 @@ function carregarDiagnostico() {
     S.ctx.arquivosDesatualizados = r.arquivos.filter(function (a) { return /\.gs$/.test(a.nome) && a.situacao !== 'OK'; }).map(function (a) { return a.nome; });
     avisoConfiguracao();
   }).catch(function (e) { var el = $('#diag-arquivos'); if (el) el.innerHTML = '<p>' + esc(e.message) + '</p>'; });
-  api('errosRecentes').then(function (lista) {
+  api('errosRecentes').then(function (r) {
     var el = $('#diag-erros');
     if (!el) return;
+    var lista = r.erros;
     el.innerHTML = lista.length ? '<table><tr><th>Código</th><th>Quando</th><th>Usuário</th><th>Operação</th><th>Mensagem técnica</th></tr>' + lista.map(function (x) {
-      return '<tr><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.dataHora) + '</td><td>' + esc(nomeUsuario(x.usuario)) + '</td><td>' + esc(x.operacao) +
-        '</td><td>' + esc(x.mensagem) + '</td></tr>';
+      return '<tr><td><b>' + esc(x.tipo ? x.tipo + ' · ' : '') + esc(x.codigo) + '</b></td><td>' + esc(x.dataHora) + '</td><td>' + esc(nomeUsuario(x.usuario)) +
+        '</td><td>' + esc(x.operacao) + '</td><td>' + esc(x.mensagem) + '</td></tr>';
     }).join('') + '</table>' : '<p class="ajuda">' + ic('check', 14) + ' Nenhum erro registrado.</p>';
+    var tab = $('#diag-codigos');
+    if (tab) tab.innerHTML = '<table><tr><th>Código</th><th>Significado</th><th>O que fazer</th></tr>' + r.codigos.map(function (c) {
+      return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + esc(c.nome) + '</td><td>' + esc(c.fazer) + '</td></tr>';
+    }).join('') + '</table>';
   }).catch(function (e) { var el = $('#diag-erros'); if (el) el.innerHTML = '<p>' + esc(e.message) + '</p>'; });
 }
 

@@ -4,10 +4,10 @@
  * está carregado no Apps Script e aponta arquivos desatualizados ou faltando.
  */
 var VERSAO_ESPERADA = {
-  pacote: 'a00a8a4c40',
+  pacote: 'bc542afde9',
   arquivos: {
-    '00_Config.gs': '4cd0065424',
-    '01_Utils.gs': '1917a275ac',
+    '00_Config.gs': '321dff762b',
+    '01_Utils.gs': 'e5ed73c2c7',
     '02_Repository.gs': '2d801db119',
     '03_ConfigService.gs': 'e21453d782',
     '04_Auth.gs': 'ef4caa3088',
@@ -28,15 +28,15 @@ var VERSAO_ESPERADA = {
     '80_Seed.gs': 'c7c86e762a',
     '81_Setup.gs': '4c6db13169',
     '82_Migracoes.gs': '7155f3fc2b',
-    '83_Diagnostico.gs': '9d4b3007fb',
-    '90_Api.gs': 'e16bd32f10',
+    '83_Diagnostico.gs': 'f7b1bdf2a5',
+    '90_Api.gs': '5f8d399611',
     '91_WebApp.gs': 'e1bcf4fbdd',
     'Estilos.html': '2bb1dcfd51',
     'Index.html': '9f1e362975',
     'Js_Abas.html': '5aa5ad2d83',
     'Js_Acoes.html': '48e80b3297',
-    'Js_Admin.html': '6b836db244',
-    'Js_Base.html': 'ff355276c4',
+    'Js_Admin.html': 'e7e70a61a0',
+    'Js_Base.html': '5c13c90b8e',
     'Js_Blocos.html': '1e4a469d32',
     'Js_Inicio.html': '891e231859',
     'Js_Processo.html': 'b0b8ca77f5',
