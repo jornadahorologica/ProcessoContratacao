@@ -1414,6 +1414,30 @@ teste('Excluir processo (criador, Daniel ou ADMIN) e excluir documento anexado e
   assert.deepStrictEqual(env.ok('listarProcessos', {}).map((x) => x.id), [outro.id]);
 });
 
+teste('Pasta nova: todos recebem acesso, mas o e-mail do Drive só vai para os marcados e o analista responsável', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const chamadas = [];
+  env.ctx.Drive = { Permissions: { create: (rec, id, opt) => { chamadas.push({ email: rec.emailAddress, role: rec.role, id, email_: opt.sendNotificationEmail, todos: opt.supportsAllDrives }); return {}; } } };
+  env.ok('salvarUsuario', { email: 'ana@orgao.gov.br', nome: 'Ana', papel: 'ANALISTA', avisoPasta: true });
+  env.ok('salvarUsuario', { email: 'bia@orgao.gov.br', nome: 'Bia', papel: 'ANALISTA' });
+  env.ok('salvarUsuario', { email: 'caio@orgao.gov.br', nome: 'Caio', papel: 'ANALISTA' });
+  assert.ok(chamadas.every((c) => c.email_ === false), 'usuário novo recebe acesso às pastas sem e-mail');
+  assert.strictEqual(env.ok('listarUsuarios').find((u) => u.email === 'ana@orgao.gov.br').avisoPasta, true);
+  chamadas.length = 0;
+  const p = env.ok('criarProcesso', { titulo: 'Aviso', objeto: 'O', naturezaObjeto: 'Bem', responsavelEmail: 'caio@orgao.gov.br' });
+  const pasta = env.ok('detalharProcesso', p.id).processo.pastaId;
+  const naPasta = chamadas.filter((c) => c.id === pasta);
+  assert.deepStrictEqual(naPasta.map((c) => c.email).sort(), ['admin@orgao.gov.br', 'ana@orgao.gov.br', 'bia@orgao.gov.br', 'caio@orgao.gov.br']);
+  assert.ok(naPasta.every((c) => c.role === 'writer' && c.todos === true));
+  assert.deepStrictEqual(naPasta.filter((c) => c.email_).map((c) => c.email).sort(), ['ana@orgao.gov.br', 'caio@orgao.gov.br'],
+    'e-mail só para quem está marcado e para o analista responsável');
+  // Botão "Liberar acesso de todos às pastas": sem e-mail
+  chamadas.length = 0;
+  env.ok('concederAcessoDrive');
+  assert.ok(chamadas.length > 0 && chamadas.every((c) => c.email_ === false));
+});
+
 // ------------------------------------------------------------------ execução
 let falhas = 0;
 let total = 0;

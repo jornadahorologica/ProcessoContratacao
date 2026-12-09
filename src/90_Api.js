@@ -26,6 +26,7 @@ var API = {
       dbUrl: u.papel === PAPEIS.ADMIN ? Db.url() : '',
       pastaRaizUrl: u.papel === PAPEIS.ADMIN ? 'https://drive.google.com/drive/folders/' + Utils.prop(APP.PROP.ROOT_FOLDER_ID) : '',
       leituraEmLote: Db.temApi(),
+      driveApi: u.papel === PAPEIS.ADMIN ? DriveService.temDriveApi() : null,
       sistemasExternos: Object.keys(APP.SISTEMAS_EXTERNOS).map(function (k) {
         var s = APP.SISTEMAS_EXTERNOS[k];
         return { nome: s.nome, url: s.url, etapas: s.etapas, logo: DriveService.imagemDataUri(s.logoFileId) };
@@ -84,19 +85,19 @@ var API = {
     var email = String(u.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw Utils.erro('E-mail inválido.');
     if (!PAPEIS[u.papel]) throw Utils.erro('Papel inválido.');
-    var dados = { nome: u.nome || '', setor: u.setor || '', papel: u.papel, ativo: u.ativo !== false };
+    var dados = { nome: u.nome || '', setor: u.setor || '', papel: u.papel, ativo: u.ativo !== false, avisoPasta: u.avisoPasta === true };
     var r = repo('cfg_Usuarios');
     var antes = r.obter(email);
     var reg = antes ? r.atualizar(email, dados) : r.inserir(Object.assign({ email: email }, dados));
     ConfigService.limparCache();
     // Acesso às pastas dos processos no Drive
     var pastas = DriveService.pastasDosProcessos();
-    if (dados.ativo && (!antes || !antes.ativo)) reg.acessoDrive = DriveService.compartilhar(pastas, [email]);
+    if (dados.ativo && (!antes || !antes.ativo)) reg.acessoDrive = DriveService.compartilhar(pastas, [email], []);
     if (!dados.ativo && antes && antes.ativo) DriveService.descompartilhar(pastas, email);
     return reg;
   }],
   concederAcessoDrive: ['A', function () {
-    return DriveService.compartilhar(DriveService.pastasDosProcessos(), DriveService.emailsAtivos());
+    return DriveService.compartilhar(DriveService.pastasDosProcessos(), DriveService.emailsAtivos(), []);
   }],
   testarGeracaoDocumento: ['A', function () { return DocumentoService.testarGeracao(); }],
   recarregarConfig: ['A', function () { ConfigService.limparCache(); return true; }],
