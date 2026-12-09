@@ -29,7 +29,7 @@ function backend() {
   // Aba "Unidades Demandantes" (mantida pela equipe na planilha)
   const aba = ctx.Db.planilha().insertSheet('Unidades Demandantes');
   [['UNI_ID', 'UNI_Sigla', 'UNI_Descricao'], ['1', 'SEFAZ', 'SECRETARIA DA FAZENDA'], ['2', 'COTIC', 'COORDENADORIA DE TECNOLOGIA DA INFORMAÇÃO'],
-    ['3', 'CESOP', 'CÉLULA DE SOLUÇÕES E PROJETOS'], ['4', 'ASCOI', 'ASSESSORIA DE CONTROLE INTERNO E OUVIDORIA']].forEach((l) => aba.appendRow(l));
+    ['3', 'CESOP', 'CÉLULA DE SOLUÇÕES E PROJETOS'], ['4', 'ASCOI', 'ASSESSORIA DE CONTROLE INTERNO E OUVIDORIA'], ['5', 'NUPAT', 'NÚCLEO DE GESTÃO DE PROCESSOS ADM TRIBUTÁRIOS']].forEach((l) => aba.appendRow(l));
   vm.runInContext('Db.gravar(); ConfigService.limparCache();', ctx);
   const fn = (metodo, args, tela) => {
     vm.runInContext('Db.gravar(); _repos = {}; ConfigService._memo = null; Auth._usuario = null; Db._ss = null; Db._sheets = {}; Db._id = null; Utils._props = null; Workflow._cacheAlc = null;', ctx);
@@ -98,7 +98,15 @@ function montarHtml() {
   const setor = '#form-novo [name=setorDemandante]';
   await page.click(setor);
   await page.waitForSelector('#form-novo .combo-lista .combo-item');
-  if ((await page.$$('#form-novo .combo-item')).length !== 4) throw new Error('Ao entrar no campo, a lista deveria mostrar todas as unidades');
+  if ((await page.$$('#form-novo .combo-item')).length !== 5) throw new Error('Ao entrar no campo, a lista deveria mostrar todas as unidades');
+  // "ces": siglas que começam com CES; "PROCESSOS" (texto no meio da palavra) não entra
+  await page.fill(setor, 'ces');
+  await page.waitForFunction(() => document.querySelectorAll('#form-novo .combo-item').length === 1);
+  if (!(await page.$('#form-novo .combo-item:has-text("CESOP")'))) throw new Error('"ces" deveria trazer só a CESOP');
+  // Palavras do nome pelo começo, em qualquer ordem
+  await page.fill(setor, 'gestao proc');
+  await page.waitForFunction(() => document.querySelectorAll('#form-novo .combo-item').length === 1);
+  if (!(await page.$('#form-novo .combo-item:has-text("NUPAT")'))) throw new Error('"gestao proc" deveria trazer a NUPAT');
   await page.fill(setor, 'informa');
   await page.waitForFunction(() => document.querySelectorAll('#form-novo .combo-item').length === 1);
   await foto('22-setor-pesquisa');

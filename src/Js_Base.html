@@ -167,9 +167,16 @@ var Combo = {
     var l = S.ctx.unidades || [];
     if (!q) return l.slice();
     var self = this;
+    // Sigla: pelo começo ("ces" → CESEC, CESOP...). Nome: cada palavra digitada é o começo de uma palavra do nome
+    // ("sist info" → CÉLULA DE SISTEMAS DE INFORMAÇÃO); texto no meio da palavra não conta ("ces" ≠ PROCESSOS).
+    var termos = q.split(/[^a-z0-9]+/).filter(String);
     var r = l.map(function (u) {
-      var s = self._norm(u.sigla), d = self._norm(u.descricao);
-      var p = s === q ? 0 : s.indexOf(q) === 0 ? 1 : s.indexOf(q) >= 0 ? 2 : d.indexOf(q) >= 0 ? 3 : -1;
+      var s = self._norm(u.sigla);
+      var palavras = self._norm(u.descricao).split(/[^a-z0-9]+/).filter(String);
+      var noNome = termos.length > 0 && termos.every(function (t) {
+        return palavras.some(function (w) { return w.indexOf(t) === 0; });
+      });
+      var p = s === q ? 0 : s.indexOf(q) === 0 ? 1 : noNome ? 2 : -1;
       return { u: u, p: p };
     }).filter(function (x) { return x.p >= 0; });
     r.sort(function (a, b) { return a.p - b.p || a.u.sigla.localeCompare(b.u.sigla); });
