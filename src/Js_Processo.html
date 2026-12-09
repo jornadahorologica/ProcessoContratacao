@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Processo.html b0b8ca77f5 -->
+<!-- versao-arquivo: Js_Processo.html 2682d1eb91 -->
 <script>
 /* Js_Processo — Processo: cabeçalho, barra de fases, linha do tempo e área de trabalho da etapa. */
 // ------------------------------------------------------------------ DETALHE DO PROCESSO
@@ -185,16 +185,7 @@ function renderTrabalho() {
     pend = '<div class="info-linha adiantar">' + ic('info', 16) + '<span><b>Etapa ainda não iniciada.</b> Você pode adiantar o preenchimento: ' +
       'os dados, documentos e checklist ficam salvos e a etapa já começa pronta quando chegar a vez dela. Concluir só será possível quando ela começar.</span></div>';
   }
-  if (w.ativa) {
-    pend = w.pendencias.length
-      ? '<div class="pend"><div class="cab">' + ic('alerta', 18) + 'Para concluir esta etapa<span class="qtd">' + w.pendencias.length + ' pendência(s)</span></div><ul>' +
-        w.pendencias.map(function (x, i) {
-          var alvo = alvoPendencia(x);
-          return '<li><span class="c"></span><span>' + esc(x) + '</span>' +
-            (alvo ? '<a href="#" data-acao="irPendencia" data-i="' + i + '">' + alvo.acao + ' →</a>' : '') + '</li>';
-        }).join('') + '</ul></div>'
-      : '<div class="ok-box">' + ic('check', 18) + 'Tudo pronto! A etapa pode ser concluída.</div>';
-  }
+  if (w.ativa) pend = '<div id="pend-etapa">' + pendenciasHtml(w.pendencias) + '</div>';
 
   var html = { A: bFormulario, B: bDocumentos, C: bChecklist, D: bSolicitacao, E: bCotacoes, F: bDecisao, I: bInstrucao, M: bMapa };
   var blocos = w.blocos.map(function (b) { return html[b] ? html[b](w, ed) : ''; }).join('');
@@ -210,6 +201,60 @@ function renderTrabalho() {
         '<div style="flex:0 0 auto"><button class="btn perigo" data-acao="devolver">' + ic('voltar', 16) + 'Devolver</button></div></div></details>' : '') + '</div>';
   }
   $('#area-trabalho').innerHTML = cab + pend + blocos + rodape;
+  if (w.ativa) marcarCamposPendentes(w.pendencias, ed);
   if (!mesma) window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+/** Lista "Para concluir esta etapa" (topo da etapa). */
+function pendenciasHtml(lista) {
+  return lista.length
+    ? '<div class="pend"><div class="cab">' + ic('alerta', 18) + 'Para concluir esta etapa<span class="qtd">' + lista.length + ' pendência(s)</span></div><ul>' +
+      lista.map(function (x, i) {
+        var alvo = alvoPendencia(x);
+        return '<li><span class="c"></span><span>' + esc(x) + '</span>' +
+          (alvo ? '<a href="#" data-acao="irPendencia" data-i="' + i + '">' + alvo.acao + ' →</a>' : '') + '</li>';
+      }).join('') + '</ul></div>'
+    : '<div class="ok-box">' + ic('check', 18) + 'Tudo pronto! A etapa pode ser concluída.</div>';
+}
+
+/**
+ * Marca os campos pendentes ("pendente" ao lado do rótulo) e mostra, na barra fixa de salvar,
+ * quantas pendências faltam — ou o botão "Concluir etapa" quando não falta nada.
+ */
+function marcarCamposPendentes(lista, ed) {
+  $$('.tag-pend').forEach(function (x) { x.parentNode.removeChild(x); });
+  var form = $('#bloco-form');
+  if (form) {
+    lista.forEach(function (x) {
+      var alvo = alvoPendencia(x);
+      if (!alvo || !alvo.rotulo) return;
+      var rot = $$('label, summary', form).filter(function (l) { return l.textContent.indexOf(alvo.rotulo) >= 0; })[0];
+      if (!rot) return;
+      var tag = document.createElement('span');
+      tag.className = 'tag-pend';
+      tag.textContent = 'pendente';
+      var alvoTag = rot.tagName === 'SUMMARY' ? (rot.querySelector('.ico + span') || rot) : rot;
+      alvoTag.appendChild(tag);
+    });
+  }
+  var resumo = $('#resumo-pend');
+  if (!resumo) return;
+  resumo.innerHTML = !ed ? '' : lista.length
+    ? '<a href="#" data-acao="verPendencias">' + ic('alerta', 14) + 'Faltam ' + lista.length + ' pendência(s)</a>'
+    : '<button class="btn verde peq" data-acao="concluir">' + ic('check', 14) + 'Concluir etapa</button>';
+}
+
+/** Pendências recalculadas pelo servidor depois do salvamento automático (sem redesenhar a tela). */
+function atualizarPendencias(lista) {
+  if (!S.tar || !S.tar.ativa) return;
+  S.tar.pendencias = lista;
+  var caixa = $('#pend-etapa');
+  if (caixa) caixa.innerHTML = pendenciasHtml(lista);
+  var b = $('.rodape-etapa [data-acao="concluir"]');
+  if (b) {
+    b.disabled = !!lista.length;
+    if (lista.length) b.title = 'Resolva as pendências acima'; else b.removeAttribute('title');
+  }
+  marcarCamposPendentes(lista, podeEditar());
 }
 </script>

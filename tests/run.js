@@ -1461,7 +1461,11 @@ teste('Versão dos arquivos, erros com código e salvamento automático', () => 
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1/2026', dataAberturaSuite: '2026-12-01', naturezaObjeto: 'Serviço' });
   const dfd = tarefaAberta(env, p.id, 'DFD');
   const antes = env.ok('historicoProcesso', p.id).length;
-  env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Rascunho automático' }, true);
+  const pendAntes = env.ok('abrirTarefa', dfd.id).pendencias.length;
+  const rAuto = env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Rascunho automático' }, true);
+  // Automático devolve as pendências recalculadas (a tela atualiza a lista e o botão Concluir sem redesenhar)
+  assert.strictEqual(rAuto.pendencias.length, pendAntes - 1);
+  assert.ok(!rAuto.pendencias.some((x) => /Descrição da necessidade/.test(x)));
   assert.strictEqual(env.ok('historicoProcesso', p.id).length, antes, 'automático: sem registro no histórico');
   assert.match(env.ok('detalharProcesso', p.id).variaveis.descricaoNecessidade, /Rascunho automático/);
   env.ok('salvarCampos', dfd.id, { descricaoNecessidade: 'Salvo pelo botão' });

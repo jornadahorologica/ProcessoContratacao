@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Blocos.html 1e4a469d32 -->
+<!-- versao-arquivo: Js_Blocos.html 029ddb1dfb -->
 <script>
 /* Js_Blocos — Blocos da área de trabalho da etapa (formulário, documentos, cotações, mapa...). */
 // ---------- blocos da área de trabalho
@@ -195,7 +195,7 @@ function bFormulario(w, ed) {
     (secoes.length > 1 ? '<button class="btn sec peq" data-acao="expandirSecoes">Expandir/recolher</button>' : '') + '</span>') +
     (comDecisao ? decisaoHtml(w, ed) : '') + camposEmLinhas(w.campos, w, ed) +
     (ed ? '<div class="acoes barra-salvar"><button class="btn" data-acao="salvarCampos" data-raiz="#bloco-form">' + ic('check', 15) + 'Salvar dados</button>' +
-      '<span class="ajuda status-salvar">As alterações são salvas automaticamente.</span></div>' : '') + '</div>';
+      '<span class="ajuda status-salvar">As alterações são salvas automaticamente.</span><span id="resumo-pend"></span></div>' : '') + '</div>';
 }
 
 function bDecisao(w, ed) {

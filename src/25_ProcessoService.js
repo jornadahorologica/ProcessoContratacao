@@ -416,7 +416,10 @@ var ProcessoService = {
     var t = repo('Tarefas').obterOuFalhar(tarefaId);
     if (STATUS_TAREFA_ATIVOS.indexOf(t.status) < 0) throw Utils.erro('A tarefa não está ativa.');
     var p = repo('Processos').obterOuFalhar(t.processoId);
-    return this._salvarCampos(p, ConfigService.etapa(p.fluxoId, t.etapaCodigo), t.id, valores, auto);
+    var etapa = ConfigService.etapa(p.fluxoId, t.etapaCodigo);
+    this._salvarCampos(p, etapa, t.id, valores, auto);
+    // Automático: a tela não é redesenhada, então devolve as pendências para atualizar a lista e o botão Concluir
+    return auto ? { pendencias: Workflow.pendencias(t, etapa, p) } : true;
   },
 
   /** Adiantar: grava os dados de uma etapa que ainda não começou. */
@@ -487,4 +490,4 @@ var ProcessoService = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['25_ProcessoService.gs'] = '8b4f7df202'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['25_ProcessoService.gs'] = 'b5d86a714a'; // gerado por tools/versoes.js

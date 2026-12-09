@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Acoes.html 48e80b3297 -->
+<!-- versao-arquivo: Js_Acoes.html 0f1ee87f46 -->
 <script>
 /* Js_Acoes — Ações: o que cada botão/campo faz (cliques, alterações, teclado). */
 // ------------------------------------------------------------------ AÇÕES (cliques)
@@ -362,6 +362,13 @@ var ACOES = {
   atualizarConfiguracao: function () {
     Dialogo.abrir({ icone: 'atualizar', titulo: 'Aplicar atualizações da configuração?', texto: 'Nenhum processo ou dado é apagado.', ok: 'Aplicar' })
       .then(function (ok) { if (ok) ACOES.aplicarAtualizacoes(); });
+  },
+  verPendencias: function () {
+    var c = $('#pend-etapa');
+    if (!c) return;
+    c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    c.classList.add('destacado');
+    setTimeout(function () { c.classList.remove('destacado'); }, 1800);
   },
   irPendencia: function (d) {
     var alvo = alvoPendencia(S.tar.pendencias[Number(d.i)]);

@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Base.html 5c13c90b8e -->
+<!-- versao-arquivo: Js_Base.html 415f17b914 -->
 <script>
 /* Js_Base — Base: estado, chamadas ao servidor, utilitários, ícones, avisos e pop-ups. */
 /* =========================================================================
@@ -67,9 +67,11 @@ var Autosalvar = {
     var voo = (this._voo || Promise.resolve()).then(function () {
       return p.adiantando ? chamarServidor_('salvarCamposEtapa', [p.procId, p.etapa, p.valores, true])
         : chamarServidor_('salvarCampos', [p.tarefaId, p.valores, true]);
-    }).then(function () {
+    }).then(function (r) {
       self._avisou = false;
       if (!self._pend) self._status('salvo');
+      // Pendências da etapa recalculadas: atualiza a lista, as marcas e o botão Concluir
+      if (r && r.pendencias && S.tar && S.tar.tarefa && S.tar.tarefa.id === p.tarefaId && !self._pend) atualizarPendencias(r.pendencias);
     }, function (e) {
       // Mantém os valores para a próxima tentativa (sem perder o que foi digitado depois)
       if (self._pend && self._pend.id === p.id) self._pend.valores = Object.assign({}, p.valores, self._pend.valores);

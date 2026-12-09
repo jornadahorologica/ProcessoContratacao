@@ -171,6 +171,24 @@ function montarHtml() {
   await trocarAbaEVoltar();
   if (await page.inputValue('[name=quantidadeDFD]') !== '9') throw new Error('Salvamento automático: valor perdido ao sair antes do salvamento');
 
+  // Pendências: lista, marcas "pendente" nos campos e resumo na barra de salvar acompanham o salvamento automático
+  const pendencias = () => page.evaluate(() => ({
+    lista: document.querySelectorAll('#pend-etapa .pend li').length,
+    marcas: [...document.querySelectorAll('#bloco-form .tag-pend')].length,
+    resumo: document.querySelector('#resumo-pend')?.textContent || '',
+    concluir: !document.querySelector('.rodape-etapa [data-acao=concluir]')?.disabled
+  }));
+  let pd = await pendencias();
+  if (pd.lista < 1 || pd.marcas !== pd.lista || !new RegExp('Faltam ' + pd.lista + ' pend').test(pd.resumo) || pd.concluir) {
+    throw new Error('Pendências da etapa: ' + JSON.stringify(pd));
+  }
+  const n0 = pd.lista;
+  await page.selectOption('[name=unidadeMedidaDFD]', { index: 1 });
+  await page.waitForFunction((n) => document.querySelectorAll('#pend-etapa .pend li').length === n - 1, n0, { timeout: 8000 });
+  pd = await pendencias();
+  if (pd.marcas !== n0 - 1 || !new RegExp('Faltam ' + (n0 - 1) + ' pend').test(pd.resumo)) throw new Error('Pendências após salvar: ' + JSON.stringify(pd));
+  await foto('25-pendencias-ao-vivo');
+
   // Abas atualizam a URL
   for (const aba of ['documentos', 'diligencias', 'dados', 'historico']) {
     await page.click(`[data-aba=${aba}]`);
