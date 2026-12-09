@@ -139,8 +139,7 @@ var SCHEMA = {
   cfg_DocumentosTipo: ['codigo', 'nome', 'pasta', 'modeloId', 'exigidoInstrucao:b', 'condicao', 'ordem:n', 'soAnexo:b', 'arquivoPadraoId'],
   cfg_Pastas: ['id', 'fluxoId', 'nome', 'ordem:n'],
   cfg_Fases: ['codigo', 'nome', 'ordem:n'],
-  // avisoPasta: recebe o e-mail do Google Drive quando a pasta de um processo novo é compartilhada
-  cfg_Usuarios: ['email', 'nome', 'setor', 'papel', 'ativo:b', 'avisoPasta:b'],
+  cfg_Usuarios: ['email', 'nome', 'setor', 'papel', 'ativo:b'],
   // Antiga lista de setores (migração 14); substituída pela aba "Unidades Demandantes"
   cfg_Setores: ['nome', 'ativo:b', 'ordem:n'],
 

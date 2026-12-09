@@ -31,21 +31,15 @@ function cartaoAtualizacoes() {
 function vAdmin() {
   return api('listarUsuarios').then(function (us) {
     migalhas([['Administração']]);
-    app(cabPagina('Administração', 'Usuários, configuração do fluxo e atualizações.') + '<div class="grid g2"><div class="card"><h2>Usuários</h2><table><tr><th>E-mail</th><th>Nome</th><th>Setor</th><th>Papel</th><th>Ativo</th><th title="Recebe o e-mail do Google Drive quando a pasta de um processo novo é criada">E-mail pasta nova</th></tr>' +
+    app(cabPagina('Administração', 'Usuários, configuração do fluxo e atualizações.') + '<div class="grid g2"><div class="card"><h2>Usuários</h2><table><tr><th>E-mail</th><th>Nome</th><th>Setor</th><th>Papel</th><th>Ativo</th></tr>' +
       us.map(function (u) {
         return '<tr class="clicavel" data-acao="editarUsuario" data-email="' + esc(u.email) + '"><td>' + esc(u.email) + '</td><td>' + esc(u.nome) + '</td><td>' + esc(u.setor) +
-          '</td><td>' + esc(u.papel) + '</td><td>' + (u.ativo ? 'Sim' : 'Não') + '</td><td>' + (u.avisoPasta ? 'Sim' : '—') + '</td></tr>';
+          '</td><td>' + esc(u.papel) + '</td><td>' + (u.ativo ? 'Sim' : 'Não') + '</td></tr>';
       }).join('') + '</table>' +
       '<h3 style="margin-top:16px">Incluir / alterar usuário</h3><div id="form-usu"><div class="linha"><div><label>E-mail</label><input name="email"></div><div><label>Nome</label><input name="nome"></div></div>' +
       '<div class="linha"><div><label>Setor</label><input name="setor"></div><div><label>Papel</label><select name="papel">' +
       ['ANALISTA', 'GESTOR', 'CONSULTA', 'ADMIN'].map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select></div>' +
-      '<div style="flex:0 0 80px"><label>Ativo</label><input type="checkbox" name="ativo" checked></div>' +
-      '<div style="flex:0 0 150px"><label title="Recebe o e-mail do Google Drive quando a pasta de um processo novo é criada">E-mail de pasta nova</label>' +
-      '<input type="checkbox" name="avisoPasta"></div></div>' +
-      '<p class="ajuda">Ao criar um processo, todos os usuários ativos recebem acesso à pasta, mas o e-mail do Google Drive só vai para ' +
-      'quem está marcado em "E-mail de pasta nova" e para o analista responsável pelo processo.' +
-      (S.ctx.driveApi === false ? ' <b>Atenção:</b> ative o serviço "Drive API" no editor do Apps Script (Serviços > + > Drive API); ' +
-        'sem ele, o Google Drive avisa todos.' : '') + '</p>' +
+      '<div style="flex:0 0 80px"><label>Ativo</label><input type="checkbox" name="ativo" checked></div></div>' +
       '<div class="acoes" style="margin-top:10px"><button class="btn" data-acao="salvarUsuario">Salvar usuário</button></div></div>' +
       '<p class="ajuda" style="margin-top:18px">Unidades demandantes: ' + (S.ctx.unidades || []).length + ' na aba "Unidades Demandantes" da planilha ' +
       '(depois de editar, clique em "Recarregar configuração").</p></div>' +

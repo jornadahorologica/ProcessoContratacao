@@ -44,50 +44,22 @@ var DriveService = {
     return pasta.createFile(blob);
   },
 
-  /** Serviço avançado "Drive API" ativado no editor (Serviços > Drive API)? Permite compartilhar sem e-mail. */
-  temDriveApi: function () {
-    try { return typeof Drive !== 'undefined' && !!(Drive && Drive.Permissions && Drive.Permissions.create); } catch (e) { return false; }
-  },
-
   /**
    * Dá acesso de edição às pastas dos processos (os documentos herdam). A pasta
    * raiz NÃO é compartilhada, porque nela fica a planilha do banco de dados.
-   * avisar = e-mails que recebem o aviso do Google Drive; os demais recebem o acesso
-   * em silêncio (precisa do serviço avançado Drive API; sem ele, o Drive avisa todos).
-   * Retorna {ok, falhas[], semDriveApi} — falhas (ex.: e-mail de fora do domínio) não interrompem.
+   * Retorna {ok, falhas[]} — falhas (ex.: e-mail de fora do domínio) não interrompem.
    */
-  compartilhar: function (pastaIds, emails, avisar) {
+  compartilhar: function (pastaIds, emails) {
     var falhas = [];
     var ok = 0;
-    var api = this.temDriveApi();
-    avisar = (avisar || []).map(function (e) { return String(e).trim().toLowerCase(); });
     pastaIds.filter(Boolean).forEach(function (id) {
-      var pasta = null;
-      if (!api) {
-        try { pasta = DriveApp.getFolderById(id); } catch (e) { falhas.push(id + ': pasta não encontrada'); return; }
-      }
+      var pasta;
+      try { pasta = DriveApp.getFolderById(id); } catch (e) { falhas.push(id + ': pasta não encontrada'); return; }
       emails.filter(Boolean).forEach(function (email) {
-        try {
-          if (api) {
-            Drive.Permissions.create({ role: 'writer', type: 'user', emailAddress: email }, id,
-              { sendNotificationEmail: avisar.indexOf(String(email).toLowerCase()) >= 0, supportsAllDrives: true });
-          } else {
-            pasta.addEditor(email);
-          }
-          ok++;
-        } catch (e) { falhas.push(email + ': ' + e.message); }
+        try { pasta.addEditor(email); ok++; } catch (e) { falhas.push(email + ': ' + e.message); }
       });
     });
-    return { ok: ok, falhas: falhas, semDriveApi: !api };
-  },
-
-  /** Quem recebe o e-mail quando a pasta de um processo novo é criada: marcados em cfg_Usuarios + analista responsável. */
-  emailsAvisoPasta: function (proc) {
-    var l = ConfigService.usuarios().filter(function (u) { return u.ativo && u.avisoPasta; })
-      .map(function (u) { return String(u.email).trim().toLowerCase(); });
-    var resp = String(proc && proc.responsavelEmail || '').trim().toLowerCase();
-    if (resp && l.indexOf(resp) < 0) l.push(resp);
-    return l;
+    return { ok: ok, falhas: falhas };
   },
 
   /** Remove o acesso (usuário desativado). */

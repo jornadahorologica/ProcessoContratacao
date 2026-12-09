@@ -331,7 +331,6 @@ var ACOES = {
       var f = $('#form-usu');
       ['email', 'nome', 'setor', 'papel'].forEach(function (k) { $('[name=' + k + ']', f).value = u[k] || ''; });
       $('[name=ativo]', f).checked = !!u.ativo;
-      $('[name=avisoPasta]', f).checked = !!u.avisoPasta;
     });
   },
   salvarUsuario: function () {

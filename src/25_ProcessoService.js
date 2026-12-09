@@ -39,7 +39,7 @@ var ProcessoService = {
 
     var pastas = DriveService.criarPastasProcesso(proc);
     proc = repo('Processos').atualizar(proc.id, pastas);
-    DriveService.compartilhar([proc.pastaId], DriveService.emailsAtivos(), DriveService.emailsAvisoPasta(proc));
+    DriveService.compartilhar([proc.pastaId], DriveService.emailsAtivos());
     Historico.registrar(proc.id, '', 'PROCESSO_CRIADO', proc.numero + ' — ' + proc.titulo);
     if (d.numeroSuite) Variaveis.definir(proc.id, 'numeroSuite', d.numeroSuite, 'ABRIR_SUITE');
     if (d.dataAberturaSuite) Variaveis.definir(proc.id, 'dataAberturaSuite', d.dataAberturaSuite, 'ABRIR_SUITE');
