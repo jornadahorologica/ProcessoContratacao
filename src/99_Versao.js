@@ -4,7 +4,7 @@
  * está carregado no Apps Script e aponta arquivos desatualizados ou faltando.
  */
 var VERSAO_ESPERADA = {
-  pacote: '1960d45c45',
+  pacote: '005c501ba9',
   arquivos: {
     '00_Config.gs': '321dff762b',
     '01_Utils.gs': 'e5ed73c2c7',
@@ -14,7 +14,7 @@ var VERSAO_ESPERADA = {
     '05_Condicao.gs': '7254e50049',
     '06_Historico.gs': '2516c7067e',
     '07_Variaveis.gs': '8cbfadc922',
-    '08_Campos.gs': 'a09fc2776a',
+    '08_Campos.gs': '2618643379',
     '09_TextoRico.gs': 'ff1e8e73ba',
     '10_Workflow.gs': '6b9251566e',
     '20_DriveService.gs': '283286c27f',
@@ -24,10 +24,10 @@ var VERSAO_ESPERADA = {
     '24_Notificacao.gs': '2209665e62',
     '25_ProcessoService.gs': 'b5d86a714a',
     '26_AssinaturaService.gs': 'ecac401c82',
-    '27_Modelos.gs': '6b88b2382c',
+    '27_Modelos.gs': '6a7339e573',
     '80_Seed.gs': 'c7c86e762a',
     '81_Setup.gs': '4c6db13169',
-    '82_Migracoes.gs': '7155f3fc2b',
+    '82_Migracoes.gs': '7f837741d1',
     '83_Diagnostico.gs': 'f7b1bdf2a5',
     '90_Api.gs': '5f8d399611',
     '91_WebApp.gs': 'e1bcf4fbdd',

@@ -378,11 +378,11 @@ var Campos = {
 
   /** Modalidade de licitação conforme a solução escolhida no ETP. */
   modalidadeLicitacao: function (proc, vars, ctx) {
-    var v = vars.contratadaEtice === 'SIM' ? 'Contratação direta (dispensa/inexigibilidade)'
+    var v = vars.contratadaEtice === 'SIM' ? 'Dispensa – Art. 75, IX'
       : vars.contratadaEtice === 'NAO' ? 'Pregão eletrônico' : '';
     if (!v) return null;
     return { valor: v, origem: 'Preenchido a partir de: ' + this._rotuloOrigem(['contratadaEtice'], proc, vars, ctx) };
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['08_Campos.gs'] = 'a09fc2776a'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['08_Campos.gs'] = '2618643379'; // gerado por tools/versoes.js

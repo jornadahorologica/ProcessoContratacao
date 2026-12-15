@@ -13,6 +13,11 @@
  *   {{chave|filtro}}          filtros: milhar (3.230), numero (1.297,00), moeda (R$ 1.297,00),
  *                             extenso (valor em reais por extenso), sigla, maiusculas,
  *                             minusculas, capitalizar e troca de valores (SIM=x,NAO=y)
+ *   {{chave|marca:opção}}     "X" se o valor começa com a opção (sem acentos/maiúsculas), senão
+ *                             espaço — para formulários "( X ) Pregão  (   ) Concorrência".
+ *                             Valor com várias opções separadas por ";" marca qualquer uma.
+ *   {{chave|quando:campo=opção}} o valor só quando o campo começa com a opção; senão "______"
+ *                             (ex.: nº do contrato só na linha do aditivo escolhido)
  *   {{chave}} sozinho num parágrafo, sendo campo com formatação (seções do ETP...):
  *                             o texto entra com negrito, listas e tabelas; vazio, o parágrafo some
  *   {{SE condição}} no início do parágrafo: o parágrafo só fica se a condição for verdadeira
@@ -20,17 +25,20 @@
  *   linha de tabela com {{item.campo}}: repetida para cada item da pesquisa de preços
  *                             (item.n, item.codigo, item.descricao, item.unidade, item.quantidade,
  *                             item.valorUnitario, item.valorTotal)
+ *   parágrafo com {{dotacao.campo}}: repetido para cada dotação orçamentária
+ *                             (dotacao.n, dotacao.codigo, dotacao.fonte)
  *   {{TABELA_MAPA}} sozinho num parágrafo: tabela do mapa comparativo (item × fornecedor)
  * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao
  *   (= objetoTermo + objetoComplemento, ex.: "aquisição" + " de microcomputadores"),
- * limiteMapa (40) e metodoEstimativaNome.
+ * limiteMapa (40), metodoEstimativaNome e fontesRecursos (fontes das dotações, ex.: "Tesouro; BID").
  */
 var Modelos = {
   SUFIXO: '(sistema)',
   PASTA: /^templates?$/i,
   MIME_DOC: 'application/vnd.google-apps.document',
-  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'TABELA_MAPA'],
+  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'fontesRecursos', 'TABELA_MAPA'],
   CAMPOS_ITEM: ['n', 'codigo', 'descricao', 'unidade', 'quantidade', 'valorUnitario', 'valorTotal'],
+  CAMPOS_DOTACAO: ['n', 'codigo', 'fonte'],
 
   // ------------------------------------------------------------ localizar
 
@@ -117,12 +125,45 @@ var Modelos = {
     dados.limiteMapa = String(Math.round(PesquisaPrecoService.limiteDesvio() * 100));
     var metodo = PesquisaPrecoService.METODOS[vars.metodoEstimativa] ? vars.metodoEstimativa : 'MEDIA';
     dados.metodoEstimativaNome = PesquisaPrecoService.METODOS[metodo];
+    var dotacoes = this._dotacoes(vars);
+    var fontes = [];
+    dotacoes.forEach(function (d) { if (d.fonte && fontes.indexOf(d.fonte) < 0) fontes.push(d.fonte); });
+    dados.fontesRecursos = fontes.join('; ');
     var cache = {};
     return {
       proc: proc, vars: vars, dados: dados, campos: campos,
       mapa: function () { return cache.m || (cache.m = PesquisaPrecoService.calcularMapa(proc.id, metodo)); },
-      itens: function () { return cache.i || (cache.i = Modelos._itens(this, proc, vars)); }
+      itens: function () { return cache.i || (cache.i = Modelos._itens(this, proc, vars)); },
+      dotacoes: function () { return dotacoes; }
     };
+  },
+
+  /** Dotações orçamentárias (tabela "dotacoes"): [{_prefixo:'dotacao', n, codigo, fonte}]. */
+  _dotacoes: function (vars) {
+    var l = vars.dotacoes;
+    try { l = typeof l === 'string' ? JSON.parse(l || '[]') : l; } catch (e) { l = []; }
+    return (Array.isArray(l) ? l : []).filter(function (x) { return x && String(x.codigo || '').trim(); })
+      .map(function (x, k) { return { _prefixo: 'dotacao', n: k + 1, codigo: String(x.codigo).trim(), fonte: String(x.fonte || '').trim() }; });
+  },
+
+  /** Campo de item/dotação de "{{item.x}}"/"{{dotacao.x}}" (ou null se a chave não é desse tipo). */
+  _sub: function (chave, item) {
+    var m = String(chave).match(/^(item|dotacao)\.(\w+)$/);
+    if (!m || !item || (item._prefixo || 'item') !== m[1]) return null;
+    return (m[1] === 'item' ? this.CAMPOS_ITEM : this.CAMPOS_DOTACAO).indexOf(m[2]) >= 0 ? m[2] : null;
+  },
+
+  /** Texto comparável de uma opção: sem acentos, minúsculo, só letras/números. */
+  _opcao: function (s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  },
+
+  /** O valor (ou uma das opções separadas por ";") começa com a opção? */
+  _escolheu: function (valor, opcao) {
+    var o = this._opcao(opcao);
+    var self = this;
+    return !!o && String(valor || '').split(';').some(function (v) { v = self._opcao(v); return v === o || v.indexOf(o + ' ') === 0; });
   },
 
   /** Itens da contratação: os da pesquisa de preços; sem cotações, o item do DFD. */
@@ -144,7 +185,7 @@ var Modelos = {
 
   /** Marcador conhecido? (campos do fluxo, dados do processo e extras) */
   _conhecido: function (chave, ctx, item) {
-    if (/^item\./.test(chave)) return !!item && this.CAMPOS_ITEM.indexOf(chave.slice(5)) >= 0;
+    if (/^(item|dotacao)\./.test(chave)) return !!this._sub(chave, item);
     return ctx.dados.hasOwnProperty(chave) || ctx.campos.hasOwnProperty(chave) || this.EXTRAS.indexOf(chave) >= 0 ||
       ctx.vars.hasOwnProperty(chave) || ctx.proc.hasOwnProperty(chave);
   },
@@ -155,9 +196,18 @@ var Modelos = {
     var chave = p[0].trim();
     var filtro = p.slice(1).join('|').trim();
     if (!this._conhecido(chave, ctx, item)) return null;
-    var bruto = /^item\./.test(chave) ? item[chave.slice(5)]
+    var sub = this._sub(chave, item);
+    var bruto = sub ? item[sub]
       : (ctx.vars[chave] !== undefined && !Utils.vazio(ctx.vars[chave]) ? ctx.vars[chave] : ctx.proc[chave]);
-    var texto = /^item\./.test(chave) ? bruto : (ctx.dados.hasOwnProperty(chave) ? ctx.dados[chave] : bruto);
+    var texto = sub ? bruto : (ctx.dados.hasOwnProperty(chave) ? ctx.dados[chave] : bruto);
+    var marca = filtro.match(/^marca\s*:(.*)$/i);
+    if (marca) return this._escolheu(Utils.vazio(texto) ? bruto : texto, marca[1]) ? 'X' : ' ';
+    var quando = filtro.match(/^quando\s*:\s*([\w.]+)\s*=(.*)$/i);
+    if (quando) {
+      var outro = ctx.vars[quando[1]] !== undefined ? ctx.vars[quando[1]] : ctx.dados[quando[1]];
+      var vale = this._escolheu(outro, quando[2]) && !Utils.vazio(texto);
+      return vale ? String(TextoRico.ehHtml(texto) ? TextoRico.texto(texto) : texto) : '______';
+    }
     if (Utils.vazio(bruto) && Utils.vazio(texto)) return '';
     var num = Number(bruto);
     var v = TextoRico.ehHtml(texto) ? TextoRico.texto(texto) : String(texto === undefined || texto === null ? '' : texto);
@@ -218,12 +268,23 @@ var Modelos = {
         el.editAsText().deleteText(0, se[0].length - 1);
         texto = el.getText();
       }
+      if (/\{\{\s*dotacao\./.test(texto)) { this._repetirParagrafo(corpo, i, el, ctx, ctx.dotacoes()); continue; }
       var so = texto.trim().match(/^\{\{\s*([\w.]+)\s*\}\}$/);
       if (!so) continue;
       if (so[1] === 'TABELA_MAPA') { this._tabelaMapa(corpo, i, el, ctx); continue; }
       var campo = ctx.campos[so[1]];
       if (campo && TextoRico.campo(campo)) this._rico(corpo, i, el, campo, ctx);
     }
+  },
+
+  /** Parágrafo com {{dotacao.*}}: uma cópia por dotação (sem dotações, o parágrafo some). */
+  _repetirParagrafo: function (corpo, i, el, ctx, lista) {
+    var lis = el.getType() === DocumentApp.ElementType.LIST_ITEM;
+    for (var k = lista.length - 1; k >= 0; k--) {
+      var novo = lis ? corpo.insertListItem(i + 1, el.copy()) : corpo.insertParagraph(i + 1, el.copy());
+      this._inline(novo, ctx, lista[k]);
+    }
+    this._remover(el);
   },
 
   /** Remove o elemento (o último parágrafo do documento não pode sair: fica vazio). */
@@ -372,7 +433,8 @@ var Modelos = {
       }
       var k = expr.split('|')[0].trim();
       var ok = campos[k] || proc.indexOf(k) >= 0 || self.EXTRAS.indexOf(k) >= 0 ||
-        (/^item\./.test(k) && self.CAMPOS_ITEM.indexOf(k.slice(5)) >= 0);
+        (/^item\./.test(k) && self.CAMPOS_ITEM.indexOf(k.slice(5)) >= 0) ||
+        (/^dotacao\./.test(k) && self.CAMPOS_DOTACAO.indexOf(k.slice(8)) >= 0);
       if (!ok && r.indexOf(m) < 0) r.push(m);
       return m;
     });
@@ -380,4 +442,4 @@ var Modelos = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = '6b88b2382c'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = '6a7339e573'; // gerado por tools/versoes.js

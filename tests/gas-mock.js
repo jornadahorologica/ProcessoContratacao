@@ -181,6 +181,7 @@ function criarAmbiente(opcoes) {
       };
     }
     copy() { return new Paragrafo(null, Object.assign({}, this.d)); }
+    findText(padrao) { return buscar([this.d], padrao, (d) => new Paragrafo(this.corpo, d)); }
     getParent() { return this.corpo; }
     getType() { return this.d.lista ? 'LIST_ITEM' : 'PARAGRAPH'; }
     removeFromParent() {

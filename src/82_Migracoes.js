@@ -917,8 +917,42 @@ var Migracoes = {
         aj('ETP', 'etpPrevisaoPca', 'Com recursos do BID, o produto e o subproduto do PROFISCO já entram no documento. ' +
           'Use este campo só para complementar.');
       }
+    },
+    {
+      versao: 19,
+      descricao: 'Pré-reserva no modelo do formulário: modalidades da Lei 14.133 (adesão a ata conta como dispensa), ' +
+        'inciso da inexigibilidade e assinatura do ordenador de despesa (Secretário Executivo)',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        var DISPENSA = 'Dispensa – Art. 75, IX';
+        M.ajustarCampo(F, 'PRE_RESERVA', 'modalidadeLicitacao', {
+          opcoes: 'Pregão eletrônico;Concorrência;' + DISPENSA + ';Inexigibilidade;SBQC – Fonte BID',
+          ajuda: 'Adesão a ata de registro de preços e contratação com a ETICE: escolha Dispensa.'
+        });
+        M.upsert('cfg_Campos', {
+          id: F + '.PRE_RESERVA.INCISO', fluxoId: F, etapaCodigo: 'PRE_RESERVA', chave: 'incisoInexigibilidade',
+          rotulo: 'Inciso da inexigibilidade', tipo: 'texto', obrigatorio: true, opcoes: '',
+          ajuda: 'Inciso do art. 74 da Lei nº 14.133/2021 (ex.: III).', valorPadrao: '',
+          linha: 'pr2', secao: '', condicao: 'modalidadeLicitacao == Inexigibilidade', ordem: 12.5
+        });
+        // Valores antigos dos processos: contratação direta e adesão a ata viram dispensa
+        var ANTIGOS = ['Contratação direta (dispensa/inexigibilidade)', 'Adesão a ata de registro de preços'];
+        repo('Variaveis').filtrar(function (v) { return v.chave === 'modalidadeLicitacao' && ANTIGOS.indexOf(String(v.valor)) >= 0; })
+          .forEach(function (v) { repo('Variaveis').atualizar(v.id, { valor: DISPENSA }); });
+
+        // Assinatura: ordenador de despesa (Secretário Executivo)
+        M.remover('cfg_Assinaturas', function (a) { return a.tipoDocumento === 'PRE_RESERVA'; });
+        M.upsert('cfg_Assinaturas', {
+          id: 'PRE_RESERVA.1', tipoDocumento: 'PRE_RESERVA', ordem: 1,
+          signatario: 'Guilherme França Moraes', cargo: 'Secretário Executivo de Planejamento e Gestão Interna'
+        });
+        var et = repo('cfg_Etapas').obter(F + '.PRE_RESERVA');
+        if (et && et.descricao) {
+          repo('cfg_Etapas').atualizar(et.id, { descricao: et.descricao.replace('Assinado pela COTIC.', 'Assinado pelo ordenador de despesa.') });
+        }
+      }
     }
   ]
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['82_Migracoes.gs'] = '7155f3fc2b'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['82_Migracoes.gs'] = '7f837741d1'; // gerado por tools/versoes.js

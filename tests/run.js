@@ -354,7 +354,7 @@ teste('Paralelo + decisão NÃO + junção + devolução + instrução + fim (BI
   assert.strictEqual(wPr.valores.ordenadorDespesa, 'Guilherme França Moraes', 'ordenador de despesa = Secretário');
   assert.strictEqual(wPr.valores.tipoPreReserva, '01 – AQUISIÇÕES (BENS E SERVIÇOS)', 'aquisição já marcada');
   assert.ok(!wPr.campos.some((c) => c.chave === 'acaoOrcamentaria'), 'ação orçamentária = dotação');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Thiago Barcelos dos Santos'], 'só a COTIC assina');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.ok('contexto').assinaturasPorTipo.PRE_RESERVA.map((a) => a.signatario))), ['Guilherme França Moraes'], 'só o ordenador de despesa assina');
   // Aditivo: exige o nº do contrato
   env.ok('salvarCampos', pr.id, { tipoPreReserva: '02 – ADITIVO DE VALOR DE CONTRATO', ordenadorDespesa: 'Secretário Executivo' });
   assert.match(env.falha('concluirTarefa', pr.id, ''), /Nº do contrato \(aditivo\)/);
@@ -672,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '18');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '19');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 18);
+  assert.strictEqual(ctx.configuracao.versao, 19);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -936,7 +936,7 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   const S = env.ctx;
   const camposPre = S.ConfigService.campos('CONTRATACAO', 'PRE_RESERVA');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(camposPre.map((c) => c.chave))), ['nupPreReserva', 'tipoPreReserva',
-    'contratoAditivo', 'modalidadeLicitacao', 'valorPreReserva', 'objetoPreReserva', 'ordenadorDespesa', 'regiaoPreReserva', 'dotacoes']);
+    'contratoAditivo', 'modalidadeLicitacao', 'incisoInexigibilidade', 'valorPreReserva', 'objetoPreReserva', 'ordenadorDespesa', 'regiaoPreReserva', 'dotacoes']);
   camposPre.splice(0, camposPre.length - 1);
   assert.match(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"","fonte":""}]' }).join(), /ao menos uma linha/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(S.Campos.pendencias(camposPre, { dotacoes: '[{"codigo":"1","fonte":"Tesouro"}]' }))), []);
@@ -1234,12 +1234,12 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18, 19]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 18);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 19);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
@@ -1527,6 +1527,72 @@ teste('Excluir processo (criador, Daniel ou ADMIN) e excluir documento anexado e
   assert.strictEqual(d2.processo.titulo, 'Fica');
   assert.ok(d2.tarefas.length > 0 && env.ok('historicoProcesso', outro.id).length > 0);
   assert.deepStrictEqual(env.ok('listarProcessos', {}).map((x) => x.id), [outro.id]);
+});
+
+teste('Pré-reserva (migração 19): modelo com marcação X, linha por dotação, inciso e assinatura do ordenador', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  const campo = (k) => S.ConfigService.carregar().cfg_Campos.find((c) => c.etapaCodigo === 'PRE_RESERVA' && c.chave === k);
+  assert.strictEqual(campo('modalidadeLicitacao').opcoes, 'Pregão eletrônico;Concorrência;Dispensa – Art. 75, IX;Inexigibilidade;SBQC – Fonte BID');
+  assert.strictEqual(campo('incisoInexigibilidade').condicao, 'modalidadeLicitacao == Inexigibilidade');
+  const ass = S.ConfigService.assinaturas('PRE_RESERVA');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ass.map((a) => a.signatario + ' / ' + a.cargo))), ['Guilherme França Moraes / Secretário Executivo de Planejamento e Gestão Interna']);
+
+  const pasta = S.DriveService.raiz().createFolder('Templates');
+  const d = env.estado.criarDoc('Template PRÉ-RESERVA (sistema)', [
+    '1 - PROCESSO Nº {{nupPreReserva}}',
+    '({{tipoPreReserva|marca:01}}) 01 - AQUISIÇÕES',
+    '({{tipoPreReserva|marca:02}}) 02 – ADITIVO DE VALOR ( N° DO CONTRATO {{contratoAditivo|quando:tipoPreReserva=02}} )',
+    '({{tipoPreReserva|marca:03}}) 03 – ADITIVO DE VALOR/PRAZO ( N° DO CONTRATO {{contratoAditivo|quando:tipoPreReserva=03}} )',
+    '({{modalidadeLicitacao|marca:pregao}}) PREGÃO ({{modalidadeLicitacao|marca:concorrencia}}) CONCORRÊNCIA ({{modalidadeLicitacao|marca:dispensa}}) DISPENSA',
+    '({{modalidadeLicitacao|marca:inexigibilidade}}) INEXIGIBILIDADE – INCISO {{incisoInexigibilidade|quando:modalidadeLicitacao=inexigibilidade}} ({{modalidadeLicitacao|marca:sbqc}}) SBQC',
+    '5 – VALOR: R$ {{valorPreReserva|numero}} ({{valorPreReserva|extenso}})',
+    'RECURSO: ({{fontesRecursos|marca:tesouro}}) TESOURO ({{fontesRecursos|marca:bid}}) OUTRAS FONTES (BID)',
+    '{{ordenadorDespesa|maiusculas}}',
+    'AÇÃO ORÇAMENTÁRIA:',
+    '{{dotacao.codigo}} ({{dotacao.fonte|maiusculas}})',
+    'Fortaleza - CE, {{dataExtenso}}.'
+  ]);
+  S.DriveApp.getFileById(d.getId()).moveTo(pasta);
+  const p = env.ok('criarProcesso', { titulo: 'PR', objeto: 'Serviços técnicos', naturezaObjeto: 'Serviço', numeroSuite: '19001.1/2026-64' });
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p.id, { nupPreReserva: '19001.1/2026-64', tipoPreReserva: '02 – ADITIVO DE VALOR DE CONTRATO',
+    contratoAditivo: '12/2025', modalidadeLicitacao: 'Inexigibilidade', incisoInexigibilidade: 'III', valorPreReserva: '4189310',
+    ordenadorDespesa: 'Guilherme França Moraes',
+    dotacoes: JSON.stringify([{ codigo: '1.4.01', fonte: 'BID' }, { codigo: '1.4.02', fonte: 'Tesouro' }, { codigo: '', fonte: 'BID' }]) }, 'PRE_RESERVA');
+  assert.ok(env.ok('testarGeracaoDocumento').find((x) => /PRE|Pré/i.test(x.passo) && /Modelo/.test(x.passo)).ok, 'sem marcadores desconhecidos');
+  const doc = env.estado.docs[env.ok('gerarDocumento', p.id, 'PRE_RESERVA', '').fileId];
+  const tx = doc.paragrafos.map((x) => x.texto);
+  assert.deepStrictEqual(tx.slice(0, 11), [
+    '1 - PROCESSO Nº 19001.1/2026-64',
+    '( ) 01 - AQUISIÇÕES',
+    '(X) 02 – ADITIVO DE VALOR ( N° DO CONTRATO 12/2025 )',
+    '( ) 03 – ADITIVO DE VALOR/PRAZO ( N° DO CONTRATO ______ )',
+    '( ) PREGÃO ( ) CONCORRÊNCIA ( ) DISPENSA',
+    '(X) INEXIGIBILIDADE – INCISO III ( ) SBQC',
+    '5 – VALOR: R$ 4.189.310,00 (quatro milhões, cento e oitenta e nove mil, trezentos e dez reais)',
+    'RECURSO: (X) TESOURO (X) OUTRAS FONTES (BID)',
+    'GUILHERME FRANÇA MORAES',
+    'AÇÃO ORÇAMENTÁRIA:',
+    '1.4.01 (BID)'
+  ]);
+  assert.strictEqual(tx[11], '1.4.02 (TESOURO)');
+  assert.match(tx[12], /^Fortaleza - CE, \d+ de \w+ de \d{4}\.$/);
+
+  // Dispensa (ETICE ou adesão a ata): valores antigos migram; inciso some
+  S.Variaveis.definirVarias(p.id, { modalidadeLicitacao: 'Adesão a ata de registro de preços', tipoPreReserva: '01 – AQUISIÇÕES (BENS E SERVIÇOS)' }, 'PRE_RESERVA');
+  S.Db.gravar();
+  S.PropertiesService.getScriptProperties().setProperty('CFG_VERSAO', '18');
+  env.novaExecucao();
+  S.Migracoes.executar();
+  env.novaExecucao();
+  assert.strictEqual(S.Variaveis.mapa(p.id).modalidadeLicitacao, 'Dispensa – Art. 75, IX');
+  const t2 = env.estado.docs[env.ok('gerarDocumento', p.id, 'PRE_RESERVA', '').fileId].paragrafos.map((x) => x.texto);
+  assert.strictEqual(t2[1], '(X) 01 - AQUISIÇÕES');
+  assert.strictEqual(t2[2], '( ) 02 – ADITIVO DE VALOR ( N° DO CONTRATO ______ )');
+  assert.strictEqual(t2[4], '( ) PREGÃO ( ) CONCORRÊNCIA (X) DISPENSA');
+  assert.strictEqual(t2[5], '( ) INEXIGIBILIDADE – INCISO ______ ( ) SBQC');
 });
 
 // ------------------------------------------------------------------ execução
