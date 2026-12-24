@@ -60,7 +60,16 @@ var Workflow = {
 
     var incluidos = [];
     try {
-      incluidos = DocumentoService.incluirArquivosPadrao(proc, t);
+      incluidos = DocumentoService.regerarDependentes(proc, etapa, t);
+    } catch (e) {
+      console.error('Nova versão de documento (' + etapa.codigo + '): ' + (e.stack || e));
+      aviso = (aviso ? aviso + ' ' : '') + 'A etapa foi concluída, mas o documento que usa os dados dela (ex.: TR com as dotações) ' +
+        'não pôde ser gerado de novo. ' + Utils.mensagemErro(e, 'nova versão de documento (' + etapa.codigo + ')').replace(/([^.!?])$/, '$1.') +
+        ' Gere-o pela aba Documentos.';
+      Historico.registrar(proc.id, t.id, 'DOCUMENTO_FALHA', aviso);
+    }
+    try {
+      incluidos = incluidos.concat(DocumentoService.incluirArquivosPadrao(proc, t));
     } catch (e) {
       console.error('Inclusão de documento padrão (' + etapa.codigo + '): ' + (e.stack || e));
       aviso = (aviso ? aviso + ' ' : '') + 'A etapa foi concluída, mas um documento padrão (ex.: Portaria nº 94/2024) não pôde ser ' +
@@ -403,4 +412,4 @@ var Instrucao = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['10_Workflow.gs'] = '6b9251566e'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['10_Workflow.gs'] = '98c81fb5bb'; // gerado por tools/versoes.js

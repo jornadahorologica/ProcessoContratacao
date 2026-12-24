@@ -101,11 +101,10 @@ function camposEtp(extra) {
 /** Todas as seções do TR preenchidas, com um risco. */
 function camposTr(extra) {
   return Object.assign({
-    trObjeto: 'Objeto', trEspecificacoes: '1.000 UST', trVigencia: '12 meses, prorrogáveis', vigenciaMeses: 12,
-    trNecessidade: 'Necessidade', trSolucao: 'Solução', trExecucao: 'Execução', trGestao: 'Gestão',
-    trRecebimentoPagamento: 'Pagamento mensal', trObrigacoesContratante: 'Contratante', trObrigacoesContratado: 'Contratado',
-    trAdequacaoOrcamentaria: 'Dotação 2026', especificacaoTecnica: 'Especificação', sla: 'ANS',
-    trRiscos: [{ risco: 'Atraso na entrega', probabilidade: 'Média', impacto: 'Alto', preventiva: 'Cronograma', contingencia: 'Multa', responsavel: 'Fiscal' }]
+    vigenciaMeses: 12, subcontratacao: 'Não admitida', trExecucao: 'Execução', trRecebimento: 'Recebimento',
+    trLiquidacao: 'Liquidação', trPrazoPagamento: 'Pagamento em 10 dias', trFormaPagamento: 'Crédito em conta',
+    especificacaoTecnica: 'Especificação', sla: 'ANS',
+    trRiscos: [{ grupo: 'Solução de TI', risco: 'Atraso na entrega', probabilidade: 'Média', impacto: 'Alto', preventiva: 'Cronograma', contingencia: 'Multa', responsavel: 'Fiscal' }]
   }, extra || {});
 }
 
@@ -672,7 +671,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '19');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '20');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -695,11 +694,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 19);
+  assert.strictEqual(ctx.configuracao.versao, 20);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -920,9 +919,9 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   assert.ok(tr.antecipada && !tr.ativa);
   assert.ok(tr.campos.some((c) => c.chave === 'trRiscos' && c.tipo === 'tabela'));
   assert.deepStrictEqual(tr.checklist, [], 'checklist do TR removido (campos já são obrigatórios)');
-  env.ok('salvarCamposEtapa', p.id, 'TR', camposTr({ trObjeto: 'Objeto adiantado' }));
+  env.ok('salvarCamposEtapa', p.id, 'TR', camposTr({ trExecucao: 'Execução adiantada' }));
   const det = env.ok('detalharProcesso', p.id);
-  assert.strictEqual(txt(det.variaveis.trObjeto), 'Objeto adiantado');
+  assert.strictEqual(txt(det.variaveis.trExecucao), 'Execução adiantada');
   assert.strictEqual(JSON.parse(det.variaveis.trRiscos)[0].risco, 'Atraso na entrega');
   assert.ok(det.linhaDoTempo.find((e) => e.codigo === 'TR').adiantada);
   assert.match(env.falha('salvarCamposEtapa', p.id, 'PARALELO_1', {}), /não tem dados/);
@@ -974,8 +973,8 @@ teste('Ajustes do PO (migração 10): DFD preenchido, adiantar etapas, tabelas, 
   // TR gerado com seções, anexos e a tabela de riscos
   const docTr = env.ok('gerarDocumento', p.id, 'TR', '');
   const texto = env.estado.docs[docTr.fileId].texto;
-  ['1) DO OBJETO', 'Objeto adiantado', '11) DA ADEQUAÇÃO ORÇAMENTÁRIA', 'ANEXO II – LEVANTAMENTO E ANÁLISE DE RISCOS',
-    'Risco | Probabilidade', 'Atraso na entrega | Média | Alto', 'Vigência (meses): 12'].forEach((t) =>
+  ['6.2 a 6.4) Condições de execução', 'Execução adiantada', '8.1) Recebimento do serviço', 'ANEXO II – LEVANTAMENTO E ANÁLISE DE RISCOS',
+    'Grupo | Risco | Probabilidade', 'Solução de TI | Atraso na entrega | Média | Alto'].forEach((t) =>
     assert.ok(texto.includes(t), 'TR deveria conter: ' + t + '\n' + texto));
 
   // Diagnóstico da geração de documentos (Administração)
@@ -1000,14 +999,18 @@ teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de 
   // Só ver uma etapa futura (valores automáticos) não a marca como adiantada
   assert.ok(!env.ok('detalharProcesso', p.id).linhaDoTempo.find((e) => e.codigo === 'MODALIDADE').adiantada);
 
-  // TR (adiantado): seções que repetem o ETP já preenchidas
+  // TR (adiantado): textos sugeridos já preenchidos; campos que herdam do ETP (campos de teste, o TR atual remete ao ETP)
+  ['trNecessidade', 'trSolucao'].forEach((k, i) => env.ctx.repo('cfg_Campos').inserir({ id: 'CONTRATACAO.TR.T' + i, fluxoId: 'CONTRATACAO',
+    etapaCodigo: 'TR', chave: k, rotulo: k, tipo: 'secaoLei', obrigatorio: false, ordem: 590 + i, opcoes: '', ajuda: '', linha: '', secao: '',
+    condicao: '', valorPadrao: '[AUTO]{{' + (i ? 'etpSolucao' : 'etpNecessidade') + '}}' }));
+  env.ctx.Db.gravar();
+  env.ctx.ConfigService.limparCache();
+  env.novaExecucao();
   const wt = env.ok('abrirEtapa', p.id, 'TR');
-  assert.strictEqual(txt(wt.valores.trObjeto), 'Serviços de TI');
   assert.strictEqual(txt(wt.valores.trNecessidade), 'Necessidade');
   assert.strictEqual(txt(wt.valores.trSolucao), 'Solução');
-  assert.strictEqual(txt(wt.valores.trEspecificacoes).replace(/ /g, ' '), '1.000 UST\n\nValor estimado da contratação: R$ 1.500,00.');
+  assert.match(txt(wt.valores.trRecebimento), /^8\.1\.1\. Os serviços serão recebidos PROVISORIAMENTE/);
   assert.strictEqual(wt.automaticos.trSolucao, 'Preenchido a partir de: Elaborar ETP');
-  assert.strictEqual(wt.automaticos.trEspecificacoes, 'Preenchido a partir de: Elaborar ETP');
   // Alterado pelo usuário: mantido; o ETP muda depois => sugestão "o dado de origem mudou"
   env.ok('salvarCamposEtapa', p.id, 'TR', { trSolucao: 'Solução detalhada no TR' });
   env.novaExecucao();
@@ -1234,12 +1237,12 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18, 19]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18, 19, 20]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 19);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 20);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
@@ -1593,6 +1596,88 @@ teste('Pré-reserva (migração 19): modelo com marcação X, linha por dotaçã
   assert.strictEqual(t2[2], '( ) 02 – ADITIVO DE VALOR ( N° DO CONTRATO ______ )');
   assert.strictEqual(t2[4], '( ) PREGÃO ( ) CONCORRÊNCIA (X) DISPENSA');
   assert.strictEqual(t2[5], '( ) INEXIGIBILIDADE – INCISO ______ ( ) SBQC');
+});
+
+teste('TR (migração 20): modelo com blocos, textos sugeridos, riscos por grupo e nova versão com as dotações', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  const campos = S.ConfigService.carregar().cfg_Campos.filter((c) => c.etapaCodigo === 'TR');
+  const chaves = campos.map((c) => c.chave);
+  ['trObjeto', 'trNecessidade', 'trSolucao', 'trGestao', 'trAdequacaoOrcamentaria'].forEach((k) => assert.ok(chaves.indexOf(k) < 0, k));
+  ['trRecebimento', 'trLiquidacao', 'trPrazoPagamento', 'trFormaPagamento', 'itemPortaria94', 'justificativaGnTr',
+    'subcontratacao', 'requisitosEquipe', 'incluirLgpd', 'sistemaLgpd'].forEach((k) => assert.ok(chaves.indexOf(k) >= 0, k));
+  assert.match(campos.find((c) => c.chave === 'trExecucao').valorPadrao, /^\[AUTO\]6\.2\.1\. A CONTRATADA/);
+
+  const pasta = S.DriveService.raiz().createFolder('Templates');
+  const d = env.estado.criarDoc('Template TR (sistema)', [
+    'Processo n°{{numeroSuite}}',
+    '{{SE naturezaContinua != SIM}}3.1. Vigência de {{vigenciaMeses}} ({{vigenciaMeses|porExtenso}}) meses.',
+    '{{SE naturezaContinua == SIM}}3.1. Vigência de {{vigenciaMeses}} meses, prorrogável.',
+    '{{BLOCO SE fonteRecursosEtp == BID || fonteRecursosEtp == BID e Tesouro}}',
+    '4.3. GN-2349-15, visto a {{justificativaGnTr}}.{{FIM BLOCO}}',
+    '{{SE subcontratacao == ou}}',
+    '{{SE subcontratacao != Admitida (empresas credenciadas do HUB de TI)}}5.2. Não será admitida a subcontratação.',
+    '{{CAMPO trExecucao}}',
+    '6.2.1. Texto de exemplo do modelo.',
+    '6.4.1. Garantia.{{FIM CAMPO}}',
+    '{{SE temDotacao != SIM}}11.2. Dotações a informar.',
+    '{{SE temDotacao == SIM}}11.2. Dotações:',
+    '{{REPETIR dotacao}}{{dotacao.codigo}} ({{dotacao.fonte}})',
+    '11.2.1. Gestão/Unidade: {{dotacao.gestao}}; Elemento: {{dotacao.elemento}}; Fonte: {{dotacao.fonteRecurso}}.{{FIM REPETIR}}',
+    { tabela: [['{{REPETIR trRiscos SE grupo == Solução de TI}}Risco {{trRiscos.n|00}}: {{trRiscos.risco}}', ''],
+      ['Probabilidade:', '{{trRiscos.probabilidade}}'], ['1', '{{trRiscos.preventiva}} – {{trRiscos.responsavel}}']] },
+    'ANEXO III',
+    '{{requisitosEquipe|senao:Não se aplica.}}',
+    '{{SE contratadaEtice == SIM}}{{SE registradoPCA == SIM}}Outros: {{unidadeDemandanteNome}} {{objetoContratacao|capitalizar}} {{unidadeMedidaDFD|sigla}} ' +
+      '{{itemPortaria94}} {{justificativaVigencia}} {{dataExtenso}} {{responsavelTecnico}} {{especificacaoTecnica|senao:Não se aplica.}} ' +
+      '{{sla|senao:Não se aplica.}} {{sistemaLgpd|maiusculas}} {{titularesLgpd}} {{trRiscos.impacto}} {{trRiscos.contingencia}}',
+    '{{BLOCO SE incluirLgpd == SIM && contratadaEtice == SIM}}LGPD {{FIM BLOCO}}',
+    { tabela: [['ITEM', 'ESPECIFICAÇÃO'], ['1', '{{item.descricao}} {{item.unidade}} {{item.quantidade|milhar}} {{item.valorUnitario|numero}} {{item.valorTotal|numero}}']] }
+  ]);
+  S.DriveApp.getFileById(d.getId()).moveTo(pasta);
+  const p = env.ok('criarProcesso', { titulo: 'TR', objeto: 'Serviços técnicos', naturezaObjeto: 'Serviço', numeroSuite: '19001.1/2026-64' });
+  env.novaExecucao();
+  S.Variaveis.definirVarias(p.id, { naturezaContinua: 'NAO', fonteRecursosEtp: 'BID', vigenciaMeses: '24', subcontratacao: 'Não admitida',
+    justificativaGnTr: 'necessidade de continuidade', trExecucao: '<p>6.2.1. Execução própria.</p>',
+    trRiscos: JSON.stringify([{ grupo: 'Processo de contratação', risco: 'Não aprovação' }, { grupo: 'Solução de TI', risco: 'Atraso', probabilidade: 'Baixa', preventiva: 'Cronograma', responsavel: 'Fiscal' },
+      { grupo: 'Solução de TI', risco: 'Indisponibilidade', probabilidade: 'Média', preventiva: 'Redundância', responsavel: 'COTIC' }]) }, 'TR');
+  assert.ok(env.ok('testarGeracaoDocumento').filter((x) => /Modelo/.test(x.passo)).every((x) => x.ok), 'sem marcadores desconhecidos');
+  const g1 = env.ok('gerarDocumento', p.id, 'TR', '');
+  const doc1 = env.estado.docs[g1.fileId];
+  const tx = doc1.paragrafos.filter((x) => x.tipo !== 'TABELA').map((x) => x.texto);
+  assert.deepStrictEqual(tx.slice(0, 6), [
+    'Processo n°19001.1/2026-64',
+    '3.1. Vigência de 24 (vinte e quatro) meses.',
+    '4.3. GN-2349-15, visto a necessidade de continuidade.',
+    '5.2. Não será admitida a subcontratação.',
+    '6.2.1. Execução própria.',
+    '11.2. Dotações a informar.'
+  ]);
+  assert.ok(tx.indexOf('Não se aplica.') >= 0, 'anexo opcional vazio');
+  const tabelas = doc1.paragrafos.filter((x) => x.tipo === 'TABELA' && /^Risco/.test(x.linhas[0][0].texto));
+  assert.strictEqual(tabelas.length, 2, 'uma tabela por risco do grupo');
+  assert.strictEqual(tabelas[0].linhas[0][0].texto, 'Risco 01: Atraso');
+  assert.strictEqual(tabelas[1].linhas[0][0].texto, 'Risco 02: Indisponibilidade');
+  assert.strictEqual(tabelas[1].linhas[2][1].texto, 'Redundância – COTIC');
+
+  // Concluir a dotação: o TR é gerado de novo, agora com as dotações
+  S.Variaveis.definirVarias(p.id, { dotacoes: JSON.stringify([{ codigo: '19100001.04.122.412.13256.15.449140.1.754.3220059.1.4.01', fonte: 'BID' }]) }, 'DOTACAO');
+  const proc = S.repo('Processos').obter(p.id);
+  const r = S.DocumentoService.regerarDependentes(proc, { codigo: 'DOTACAO', nome: 'Dotação orçamentária' }, null);
+  assert.strictEqual(r.length, 1);
+  assert.match(r[0], /nova versão com os dados de "Dotação orçamentária"/);
+  const trs = S.repo('Documentos').filtrar((x) => x.processoId === p.id && x.tipoCodigo === 'TR');
+  assert.strictEqual(trs.length, 2);
+  const novo = trs.find((x) => x.id !== g1.id) || trs[trs.length - 1];
+  const tx2 = env.estado.docs[novo.fileId].paragrafos.filter((x) => x.tipo !== 'TABELA').map((x) => x.texto);
+  const i = tx2.indexOf('11.2. Dotações:');
+  assert.ok(i > 0, tx2.join('\n'));
+  assert.deepStrictEqual(tx2.slice(i + 1, i + 3), ['19100001.04.122.412.13256.15.449140.1.754.3220059.1.4.01 (BID)',
+    '11.2.1. Gestão/Unidade: 19100001; Elemento: 449140; Fonte: 754.3220059.']);
+  // Sem TR gerado antes: nada a fazer
+  const p2 = env.ok('criarProcesso', { titulo: 'TR2', objeto: 'X', naturezaObjeto: 'Serviço' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(S.DocumentoService.regerarDependentes(S.repo('Processos').obter(p2.id), { codigo: 'DOTACAO', nome: 'D' }, null))), []);
 });
 
 // ------------------------------------------------------------------ execução

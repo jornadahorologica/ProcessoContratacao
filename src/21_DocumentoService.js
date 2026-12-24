@@ -218,6 +218,29 @@ var DocumentoService = {
    * Ao concluir a etapa: gera o documento que será assinado no SUITE, se ainda
    * não houver um atualizado (ou anexado/assinado). Retorna o documento gerado ou null.
    */
+  /** Documentos gerados de novo quando uma etapa posterior traz dados que eles usam (ex.: dotações no TR). */
+  REGERAR_APOS: { DOTACAO: ['TR'] },
+
+  /**
+   * Ao concluir a etapa: gera nova versão dos documentos que dependem dela, se já houver um gerado
+   * pelo modelo do sistema. Devolve os nomes, para avisar o usuário.
+   */
+  regerarDependentes: function (proc, etapa, tarefa) {
+    var self = this;
+    var r = [];
+    (this.REGERAR_APOS[etapa.codigo] || []).forEach(function (tc) {
+      var tipo = ConfigService.tipoDocumento(tc);
+      if (!tipo) return;
+      var docs = repo('Documentos').filtrar(function (d) { return d.processoId === proc.id && d.tipoCodigo === tc && d.origem === 'GERADO'; });
+      if (!docs.length || !Modelos.localizar(tipo)) return;
+      var assinado = docs.some(function (d) { return d.status !== self.STATUS.RASCUNHO; });
+      var reg = self.gerar(proc.id, tc, tarefa ? tarefa.id : '');
+      Historico.registrar(proc.id, tarefa ? tarefa.id : '', 'DOCUMENTO_GERADO', reg.nome + ' — gerado de novo com os dados da etapa ' + etapa.nome);
+      r.push(reg.nome + ' (nova versão com os dados de "' + etapa.nome + '"' + (assinado ? '; envie esta versão para assinatura' : '') + ')');
+    });
+    return r;
+  },
+
   gerarAoConcluir: function (proc, etapa, tarefa) {
     var tipoCodigo = etapa.documentoTipo;
     if (!tipoCodigo || ConfigService.blocos(etapa).indexOf('B') < 0 || !AssinaturaService.exige(tipoCodigo)) return null;
@@ -412,4 +435,4 @@ var DocumentoService = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['21_DocumentoService.gs'] = '63fa4a651e'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['21_DocumentoService.gs'] = '054c9fa273'; // gerado por tools/versoes.js

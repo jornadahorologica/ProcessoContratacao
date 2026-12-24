@@ -12,7 +12,9 @@
  *   {{chave}}                 valor do campo/variável (texto puro), ex.: {{numeroSuite}}
  *   {{chave|filtro}}          filtros: milhar (3.230), numero (1.297,00), moeda (R$ 1.297,00),
  *                             extenso (valor em reais por extenso), sigla, maiusculas,
- *                             minusculas, capitalizar e troca de valores (SIM=x,NAO=y)
+ *                             minusculas, capitalizar, porExtenso (24 → vinte e quatro), 00 (zeros
+ *                             à esquerda: 1 → 01) e troca de valores (SIM=x,NAO=y)
+ *   {{chave|senao:texto}}     o texto quando o campo estiver vazio (ex.: senao:Não se aplica.)
  *   {{chave|marca:opção}}     "X" se o valor começa com a opção (sem acentos/maiúsculas), senão
  *                             espaço — para formulários "( X ) Pregão  (   ) Concorrência".
  *                             Valor com várias opções separadas por ";" marca qualquer uma.
@@ -20,25 +22,38 @@
  *                             (ex.: nº do contrato só na linha do aditivo escolhido)
  *   {{chave}} sozinho num parágrafo, sendo campo com formatação (seções do ETP...):
  *                             o texto entra com negrito, listas e tabelas; vazio, o parágrafo some
+ *                             (ou fica o texto de {{chave|senao:...}})
+ * Blocos de vários parágrafos (o marcador de início no começo do primeiro parágrafo e o de fim
+ * no final do último; parágrafo que só tem o marcador some):
+ *   {{BLOCO SE condição}} ... {{FIM BLOCO}}   o trecho só fica se a condição for verdadeira
+ *   {{CAMPO chave}} ... {{FIM CAMPO}}         o trecho é trocado pelo texto do campo (o texto do
+ *                             modelo entre os marcadores serve só de referência para quem edita)
+ *   {{REPETIR lista}} ... {{FIM REPETIR}}     o trecho se repete para cada linha da lista:
+ *                             dotacao, item ou um campo "tabela" (ex.: trRiscos), com os marcadores
+ *                             {{lista.coluna}} e {{lista.n}}; filtro opcional:
+ *                             {{REPETIR trRiscos SE grupo == Solução de TI}}
+ *   tabela com {{REPETIR lista ...}} numa célula: a tabela inteira se repete para cada linha
  *   {{SE condição}} no início do parágrafo: o parágrafo só fica se a condição for verdadeira
  *                             (mesma sintaxe das transições, ex.: {{SE bid == SIM}})
  *   linha de tabela com {{item.campo}}: repetida para cada item da pesquisa de preços
  *                             (item.n, item.codigo, item.descricao, item.unidade, item.quantidade,
- *                             item.valorUnitario, item.valorTotal)
+ *                             item.valorUnitario, item.valorTotal); célula só com número vira o nº do item
  *   parágrafo com {{dotacao.campo}}: repetido para cada dotação orçamentária
- *                             (dotacao.n, dotacao.codigo, dotacao.fonte)
+ *                             (dotacao.n, dotacao.codigo, dotacao.fonte e, tiradas do código,
+ *                             dotacao.gestao, dotacao.programa, dotacao.elemento, dotacao.fonteRecurso)
  *   {{TABELA_MAPA}} sozinho num parágrafo: tabela do mapa comparativo (item × fornecedor)
  * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao
  *   (= objetoTermo + objetoComplemento, ex.: "aquisição" + " de microcomputadores"),
- * limiteMapa (40), metodoEstimativaNome e fontesRecursos (fontes das dotações, ex.: "Tesouro; BID").
+ * limiteMapa (40), metodoEstimativaNome, fontesRecursos (fontes das dotações, ex.: "Tesouro; BID"),
+ * unidadeDemandanteNome ("Coordenação de ... – COTIC/SEFAZ-CE") e, para condições, temDotacao (SIM/NAO).
  */
 var Modelos = {
   SUFIXO: '(sistema)',
   PASTA: /^templates?$/i,
   MIME_DOC: 'application/vnd.google-apps.document',
-  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'fontesRecursos', 'TABELA_MAPA'],
+  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'fontesRecursos', 'unidadeDemandanteNome', 'TABELA_MAPA'],
   CAMPOS_ITEM: ['n', 'codigo', 'descricao', 'unidade', 'quantidade', 'valorUnitario', 'valorTotal'],
-  CAMPOS_DOTACAO: ['n', 'codigo', 'fonte'],
+  CAMPOS_DOTACAO: ['n', 'codigo', 'fonte', 'gestao', 'programa', 'elemento', 'fonteRecurso'],
 
   // ------------------------------------------------------------ localizar
 
@@ -129,6 +144,10 @@ var Modelos = {
     var fontes = [];
     dotacoes.forEach(function (d) { if (d.fonte && fontes.indexOf(d.fonte) < 0) fontes.push(d.fonte); });
     dados.fontesRecursos = fontes.join('; ');
+    vars.temDotacao = dotacoes.length ? 'SIM' : 'NAO';
+    var sigla = String(vars.unidadeDemandante || proc.setorDemandante || '').trim();
+    var un = (ConfigService.unidades() || []).filter(function (u) { return u.sigla === sigla; })[0];
+    dados.unidadeDemandanteNome = !sigla ? '' : (un && un.descricao ? un.descricao + ' – ' : '') + sigla + '/SEFAZ-CE';
     var cache = {};
     return {
       proc: proc, vars: vars, dados: dados, campos: campos,
@@ -143,14 +162,44 @@ var Modelos = {
     var l = vars.dotacoes;
     try { l = typeof l === 'string' ? JSON.parse(l || '[]') : l; } catch (e) { l = []; }
     return (Array.isArray(l) ? l : []).filter(function (x) { return x && String(x.codigo || '').trim(); })
-      .map(function (x, k) { return { _prefixo: 'dotacao', n: k + 1, codigo: String(x.codigo).trim(), fonte: String(x.fonte || '').trim() }; });
+      .map(function (x, k) {
+        var codigo = String(x.codigo).trim();
+        var g = codigo.split('.');
+        var ok = g.length >= 10;
+        return { _prefixo: 'dotacao', n: k + 1, codigo: codigo, fonte: String(x.fonte || '').trim(),
+          gestao: ok ? g[0] : '', programa: ok ? g[3] : '', elemento: ok ? g[6] : '', fonteRecurso: ok ? g[8] + '.' + g[9] : '' };
+      });
+  },
+
+  /** Linhas de uma lista dos blocos {{REPETIR}}: dotacao, item ou campo "tabela" (com filtro opcional). */
+  _lista: function (ctx, nome, condicao) {
+    var linhas;
+    if (nome === 'dotacao') linhas = ctx.dotacoes();
+    else if (nome === 'item') linhas = ctx.itens().map(function (i) { return Object.assign({ _prefixo: 'item' }, i); });
+    else {
+      var campo = ctx.campos[nome];
+      if (!campo || campo.tipo !== 'tabela') throw Utils.erro('Modelo: "{{REPETIR ' + nome + '}}" não é dotacao, item nem campo do tipo tabela.');
+      var cols = String(campo.opcoes || '').split(';').map(function (c) { return c.split('|')[0].trim(); }).filter(String);
+      var l = ctx.vars[nome];
+      try { l = typeof l === 'string' ? JSON.parse(l || '[]') : l; } catch (e) { l = []; }
+      linhas = (Array.isArray(l) ? l : []).filter(function (x) {
+        return x && cols.some(function (c) { return !Utils.vazio(x[c]); });
+      }).map(function (x) {
+        var r = { _prefixo: nome, _campos: cols.concat(['n']) };
+        cols.forEach(function (c) { r[c] = x[c] === undefined || x[c] === null ? '' : String(x[c]); });
+        return r;
+      });
+    }
+    if (condicao) linhas = linhas.filter(function (x) { return Condicao.avaliar(condicao, x); });
+    return linhas.map(function (x, k) { var c = Object.assign({}, x); c.n = k + 1; return c; });
   },
 
   /** Campo de item/dotação de "{{item.x}}"/"{{dotacao.x}}" (ou null se a chave não é desse tipo). */
   _sub: function (chave, item) {
-    var m = String(chave).match(/^(item|dotacao)\.(\w+)$/);
+    var m = String(chave).match(/^(\w+)\.(\w+)$/);
     if (!m || !item || (item._prefixo || 'item') !== m[1]) return null;
-    return (m[1] === 'item' ? this.CAMPOS_ITEM : this.CAMPOS_DOTACAO).indexOf(m[2]) >= 0 ? m[2] : null;
+    var lista = m[1] === 'item' ? this.CAMPOS_ITEM : m[1] === 'dotacao' ? this.CAMPOS_DOTACAO : (item._campos || []);
+    return lista.indexOf(m[2]) >= 0 ? m[2] : null;
   },
 
   /** Texto comparável de uma opção: sem acentos, minúsculo, só letras/números. */
@@ -185,7 +234,8 @@ var Modelos = {
 
   /** Marcador conhecido? (campos do fluxo, dados do processo e extras) */
   _conhecido: function (chave, ctx, item) {
-    if (/^(item|dotacao)\./.test(chave)) return !!this._sub(chave, item);
+    if (this._sub(chave, item)) return true;
+    if (/^(item|dotacao)\./.test(chave) || (item && item._prefixo && chave.indexOf(item._prefixo + '.') === 0)) return false;
     return ctx.dados.hasOwnProperty(chave) || ctx.campos.hasOwnProperty(chave) || this.EXTRAS.indexOf(chave) >= 0 ||
       ctx.vars.hasOwnProperty(chave) || ctx.proc.hasOwnProperty(chave);
   },
@@ -208,9 +258,13 @@ var Modelos = {
       var vale = this._escolheu(outro, quando[2]) && !Utils.vazio(texto);
       return vale ? String(TextoRico.ehHtml(texto) ? TextoRico.texto(texto) : texto) : '______';
     }
+    var senao = filtro.match(/^senao\s*:([\s\S]*)$/i);
+    if (senao && Utils.vazio(bruto) && Utils.vazio(texto)) return senao[1].trim();
     if (Utils.vazio(bruto) && Utils.vazio(texto)) return '';
     var num = Number(bruto);
     var v = TextoRico.ehHtml(texto) ? TextoRico.texto(texto) : String(texto === undefined || texto === null ? '' : texto);
+    if (senao) filtro = '';
+    if (/^0+$/.test(filtro)) return isNaN(num) ? v : ('0000000000' + Math.round(num)).slice(-Math.max(filtro.length, String(Math.round(num)).length));
     if (!filtro) {
       if (/^item\.(valor)/.test(chave) && !isNaN(num)) return Campos.brl(num);
       if (/^item\.quantidade$/.test(chave) && !isNaN(num)) return num.toLocaleString('pt-BR');
@@ -221,6 +275,7 @@ var Modelos = {
       case 'numero': return isNaN(num) ? v : num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       case 'moeda': return isNaN(num) ? v : Campos.brl(num);
       case 'extenso': return isNaN(num) ? v : Utils.extenso(num);
+      case 'porExtenso': return isNaN(num) ? v : Utils.extenso(Math.round(num)).replace(/\s+(de\s+)?(reais|real)$/, '');
       case 'sigla': return v.split(' (')[0].trim();
       case 'maiusculas': return v.toUpperCase();
       case 'minusculas': return v.toLowerCase();
@@ -244,6 +299,7 @@ var Modelos = {
   aplicar: function (doc, proc) {
     var ctx = this.contexto(proc);
     var corpo = doc.getBody();
+    this._estruturas(corpo, ctx);
     this._blocos(corpo, ctx);
     var partes = [corpo];
     if (doc.getHeader()) partes.push(doc.getHeader());
@@ -259,7 +315,12 @@ var Modelos = {
     for (var i = corpo.getNumChildren() - 1; i >= 0; i--) {
       var el = corpo.getChild(i);
       var tipo = el.getType();
-      if (tipo === T.TABLE) { this._repetirLinhas(el.asTable(), ctx); continue; }
+      if (tipo === T.TABLE) {
+        var rt = el.getText().match(this.RE_REPETIR);
+        if (rt) { this._repetirTabela(corpo, i, el.asTable(), rt, ctx); continue; }
+        this._repetirLinhas(el.asTable(), ctx);
+        continue;
+      }
       if (tipo !== T.PARAGRAPH && tipo !== T.LIST_ITEM) continue;
       var texto = el.getText();
       var se = texto.match(/^\s*\{\{\s*SE\s+([^{}]*)\}\}\s*/i);
@@ -269,11 +330,11 @@ var Modelos = {
         texto = el.getText();
       }
       if (/\{\{\s*dotacao\./.test(texto)) { this._repetirParagrafo(corpo, i, el, ctx, ctx.dotacoes()); continue; }
-      var so = texto.trim().match(/^\{\{\s*([\w.]+)\s*\}\}$/);
+      var so = texto.trim().match(/^\{\{\s*([\w.]+)\s*(?:\|\s*senao\s*:([^{}]*))?\}\}$/i);
       if (!so) continue;
       if (so[1] === 'TABELA_MAPA') { this._tabelaMapa(corpo, i, el, ctx); continue; }
       var campo = ctx.campos[so[1]];
-      if (campo && TextoRico.campo(campo)) this._rico(corpo, i, el, campo, ctx);
+      if (campo && TextoRico.campo(campo)) this._rico(corpo, i, el, campo, ctx, so[2]);
     }
   },
 
@@ -285,6 +346,113 @@ var Modelos = {
       this._inline(novo, ctx, lista[k]);
     }
     this._remover(el);
+  },
+
+  RE_REPETIR: /\{\{\s*REPETIR\s+(\w+)\s*(?:SE\s+([^{}]*))?\}\}/i,
+  RE_INICIO: /^\s*\{\{\s*(REPETIR|BLOCO\s+SE|CAMPO)\s+([^{}]*)\}\}/i,
+  RE_FIM: { REPETIR: /\{\{\s*FIM\s+REPETIR\s*\}\}\s*$/i, BLOCO: /\{\{\s*FIM\s+BLOCO\s*\}\}\s*$/i, CAMPO: /\{\{\s*FIM\s+CAMPO\s*\}\}\s*$/i },
+
+  /**
+   * Blocos de vários parágrafos: {{BLOCO SE}}, {{CAMPO}} e {{REPETIR}} ... {{FIM ...}}.
+   * Trata do último início para o primeiro, assim blocos dentro de blocos funcionam.
+   */
+  _estruturas: function (corpo, ctx) {
+    var T = DocumentApp.ElementType;
+    var texto = function (el) { var t = el.getType(); return t === T.PARAGRAPH || t === T.LIST_ITEM ? el.getText() : null; };
+    for (var volta = 0; volta < 500; volta++) {
+      var n = corpo.getNumChildren();
+      var ini = -1, m = null;
+      for (var i = n - 1; i >= 0; i--) {
+        var tx = texto(corpo.getChild(i));
+        if (tx !== null && (m = tx.match(this.RE_INICIO))) { ini = i; break; }
+      }
+      if (ini < 0) return;
+      var tipo = m[1].toUpperCase().split(/\s+/)[0];
+      var fim = -1;
+      for (var j = ini; j < n; j++) {
+        var t2 = texto(corpo.getChild(j));
+        if (t2 !== null && this.RE_FIM[tipo].test(j === ini ? t2.slice(m[0].length) : t2)) { fim = j; break; }
+      }
+      if (fim < 0) throw Utils.erro('Modelo: "' + m[0].trim() + '" sem o {{FIM ' + tipo + '}} correspondente.');
+      var els = [];
+      for (var k = ini; k <= fim; k++) els.push(corpo.getChild(k));
+      var estilo = this._estilo(els[0]);
+      // tira os marcadores; parágrafo que só tinha o marcador some
+      var vazios = [];
+      var ultimo = els[els.length - 1];
+      var tf = ultimo.getText();
+      var mf = tf.match(this.RE_FIM[tipo]);
+      ultimo.editAsText().deleteText(mf.index, tf.length - 1);
+      if (!ultimo.getText().trim()) vazios.push(ultimo);
+      var tini = els[0].getText().match(this.RE_INICIO);
+      if (tini) {
+        els[0].editAsText().deleteText(0, tini[0].length - 1);
+        if (!els[0].getText().trim() && vazios.indexOf(els[0]) < 0) vazios.push(els[0]);
+      }
+      var arg = m[2].trim();
+      if (tipo === 'BLOCO') {
+        if (!Condicao.avaliar(arg, ctx.vars)) this._removerTodos(els);
+        else this._removerTodos(vazios);
+      } else if (tipo === 'CAMPO') {
+        this._blocoCampo(corpo, ini, els, arg, ctx, estilo);
+      } else {
+        var r = arg.match(/^(\w+)\s*(?:SE\s+([\s\S]*))?$/i);
+        if (!r) throw Utils.erro('Modelo: "' + m[0].trim() + '" inválido.');
+        var linhas = this._lista(ctx, r[1], r[2]);
+        var modelo = els.filter(function (e) { return vazios.indexOf(e) < 0; });
+        var pos = fim + 1;
+        var self = this;
+        linhas.forEach(function (linha) {
+          modelo.forEach(function (e) {
+            var novo = self._inserirCopia(corpo, pos++, e);
+            self._inline(novo, ctx, linha);
+          });
+        });
+        this._removerTodos(els);
+      }
+    }
+    throw Utils.erro('Modelo: blocos demais ou marcadores sem fim.');
+  },
+
+  _inserirCopia: function (corpo, pos, el) {
+    var T = DocumentApp.ElementType;
+    var t = el.getType();
+    if (t === T.TABLE) return corpo.insertTable(pos, el.copy());
+    if (t === T.LIST_ITEM) return corpo.insertListItem(pos, el.copy());
+    return corpo.insertParagraph(pos, el.copy());
+  },
+
+  _removerTodos: function (els) {
+    for (var k = els.length - 1; k >= 0; k--) this._remover(els[k]);
+  },
+
+  /** {{CAMPO chave}} ... {{FIM CAMPO}}: o trecho vira o texto do campo (vazio: o trecho some). */
+  _blocoCampo: function (corpo, ini, els, chave, ctx, estilo) {
+    var campo = ctx.campos[chave];
+    if (!campo) throw Utils.erro('Modelo: "{{CAMPO ' + chave + '}}" não é um campo do fluxo.');
+    var primeiro = els[0];
+    this._removerTodos(els.slice(1));
+    if (TextoRico.campo(campo)) {
+      this._rico(corpo, ini, primeiro, campo, ctx, undefined, estilo);
+      return;
+    }
+    var v = this.valor(chave, ctx, null);
+    if (Utils.vazio(v)) this._remover(primeiro); else primeiro.setText(v);
+  },
+
+  /** Tabela com {{REPETIR lista}}: uma cópia por linha (com um parágrafo vazio entre elas). */
+  _repetirTabela: function (corpo, i, tabela, m, ctx) {
+    var linhas = this._lista(ctx, m[1], m[2]);
+    var marcador = m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var pos = i + 1;
+    var self = this;
+    linhas.forEach(function (linha, k) {
+      if (k) corpo.insertParagraph(pos++, '');
+      var nova = corpo.insertTable(pos++, tabela.copy());
+      DocumentoService._trocarLiteral(nova, marcador, '');
+      self._inline(nova, ctx, linha);
+    });
+    this._remover(tabela);
   },
 
   /** Remove o elemento (o último parágrafo do documento não pode sair: fica vazio). */
@@ -316,10 +484,14 @@ var Modelos = {
   },
 
   /** Campo com formatação no lugar do parágrafo "{{chave}}". */
-  _rico: function (corpo, i, el, campo, ctx) {
+  _rico: function (corpo, i, el, campo, ctx, senao, estiloBase) {
     var valor = Campos.naoSeAplica(campo, ctx.vars) ? TextoRico.deTexto(Campos.textoDocumento(campo, ctx.vars)) : ctx.vars[campo.chave];
-    if (TextoRico.vazio(valor)) { this._remover(el); return; }
-    var estilo = this._estilo(el);
+    if (TextoRico.vazio(valor)) {
+      if (senao !== undefined && String(senao).trim()) el.setText(String(senao).trim());
+      else this._remover(el);
+      return;
+    }
+    var estilo = estiloBase || this._estilo(el);
     var pos = i;
     var destino = {
       appendParagraph: function (t) { return corpo.insertParagraph(pos++, t); },
@@ -341,7 +513,12 @@ var Modelos = {
       if (!/\{\{\s*item\./.test(linha.getText())) continue;
       var itens = ctx.itens();
       for (var k = itens.length - 1; k >= 0; k--) {
-        this._inline(tabela.insertTableRow(r + 1, linha.copy()), ctx, itens[k]);
+        var nova = tabela.insertTableRow(r + 1, linha.copy());
+        for (var c = 0; c < nova.getNumCells(); c++) {
+          var cel = nova.getCell(c);
+          if (/^\s*\d+\s*$/.test(cel.getText())) cel.setText(String(itens[k].n));
+        }
+        this._inline(nova, ctx, itens[k]);
       }
       tabela.removeRow(r);
     }
@@ -420,12 +597,28 @@ var Modelos = {
     var doc = DocumentApp.openById(docId);
     [doc.getBody(), doc.getHeader(), doc.getFooter()].forEach(function (p) { if (p) texto.push(p.getText()); });
     var campos = {};
-    (ConfigService.carregar().cfg_Campos || []).forEach(function (c) { if (c.fluxoId === fluxoId) campos[c.chave] = true; });
+    var colunas = {};
+    (ConfigService.carregar().cfg_Campos || []).forEach(function (c) {
+      if (c.fluxoId !== fluxoId) return;
+      campos[c.chave] = true;
+      if (c.tipo === 'tabela') {
+        colunas[c.chave] = String(c.opcoes || '').split(';').map(function (x) { return x.split('|')[0].trim(); }).concat(['n']);
+      }
+    });
     var proc = ['numero', 'titulo', 'objeto', 'numeroSuite', 'setorDemandante', 'responsavelEmail', 'responsavelTecnico',
       'valorEstimado', 'dataAtual'];
     var self = this;
     var r = [];
     texto.join('\n').replace(/\{\{([^{}]+)\}\}/g, function (m, expr) {
+      var bloco = expr.match(/^\s*(FIM\s+(BLOCO|CAMPO|REPETIR)\s*|BLOCO\s+SE\s+(.*)|CAMPO\s+(\w+)\s*|REPETIR\s+(\w+)\s*(?:SE\s+(.*))?)$/i);
+      if (bloco) {
+        var okb = true;
+        try { if (bloco[3]) Condicao.avaliar(bloco[3], {}); if (bloco[6]) Condicao.avaliar(bloco[6], {}); } catch (e) { okb = false; }
+        if (bloco[4] && !campos[bloco[4]]) okb = false;
+        if (bloco[5] && ['dotacao', 'item'].indexOf(bloco[5]) < 0 && !colunas[bloco[5]]) okb = false;
+        if (!okb && r.indexOf(m) < 0) r.push(m);
+        return m;
+      }
       var se = expr.match(/^\s*SE\s+(.*)$/i);
       if (se) {
         try { Condicao.avaliar(se[1], {}); } catch (e) { if (r.indexOf(m) < 0) r.push(m); }
@@ -434,7 +627,8 @@ var Modelos = {
       var k = expr.split('|')[0].trim();
       var ok = campos[k] || proc.indexOf(k) >= 0 || self.EXTRAS.indexOf(k) >= 0 ||
         (/^item\./.test(k) && self.CAMPOS_ITEM.indexOf(k.slice(5)) >= 0) ||
-        (/^dotacao\./.test(k) && self.CAMPOS_DOTACAO.indexOf(k.slice(8)) >= 0);
+        (/^dotacao\./.test(k) && self.CAMPOS_DOTACAO.indexOf(k.slice(8)) >= 0) ||
+        (/^\w+\.\w+$/.test(k) && colunas[k.split('.')[0]] && colunas[k.split('.')[0]].indexOf(k.split('.')[1]) >= 0);
       if (!ok && r.indexOf(m) < 0) r.push(m);
       return m;
     });
@@ -442,4 +636,4 @@ var Modelos = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = '6a7339e573'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = 'bcffc6c006'; // gerado por tools/versoes.js

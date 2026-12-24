@@ -233,6 +233,8 @@ function criarAmbiente(opcoes) {
     removeRow(i) { this.d.linhas.splice(i, 1); return this; }
     removeFromParent() { const l = this.corpo.lista; l.splice(l.indexOf(this.d), 1); return this; }
     editAsText() { return { setFontSize() { return this; }, setFontFamily() { return this; }, setBold() { return this; } }; }
+    copy() { return new Tabela(null, { tipo: 'TABELA', linhas: this.d.linhas.map((l) => l.map((c) => Object.assign({}, c))) }); }
+    findText(padrao) { const cs = []; this.d.linhas.forEach((l) => l.forEach((c) => cs.push(c))); return buscar(cs, padrao, (d) => new Paragrafo(null, d)); }
   }
   class Corpo {
     constructor(lista) { this.lista = lista; }
@@ -248,8 +250,9 @@ function criarAmbiente(opcoes) {
       this.lista.splice(i, 0, d);
       return this._p(d);
     }
-    insertListItem(i, t) { const d = { texto: String(t), lista: true }; this.lista.splice(i, 0, d); return this._p(d); }
+    insertListItem(i, t) { const d = t && t.d ? Object.assign({}, t.d, { lista: true }) : { texto: String(t), lista: true }; this.lista.splice(i, 0, d); return this._p(d); }
     insertTable(i, linhas) {
+      if (linhas && linhas.d) { this.lista.splice(i, 0, linhas.d); return new Tabela(this, linhas.d); }
       const d = { tipo: 'TABELA', linhas: linhas.map((l) => l.map((t) => ({ texto: String(t) }))) };
       this.lista.splice(i, 0, d);
       return new Tabela(this, d);
