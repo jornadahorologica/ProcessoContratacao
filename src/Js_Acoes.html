@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Js_Acoes.html 0f1ee87f46 -->
+<!-- versao-arquivo: Js_Acoes.html 77ddb95309 -->
 <script>
 /* Js_Acoes — Ações: o que cada botão/campo faz (cliques, alterações, teclado). */
 // ------------------------------------------------------------------ AÇÕES (cliques)
@@ -369,6 +369,19 @@ var ACOES = {
     c.scrollIntoView({ behavior: 'smooth', block: 'center' });
     c.classList.add('destacado');
     setTimeout(function () { c.classList.remove('destacado'); }, 1800);
+  },
+  /** Barra de salvar: leva ao rodapé (observação e o único botão "Concluir etapa"). */
+  irConcluir: function () {
+    var r = $('.rodape-etapa');
+    if (!r) return;
+    var card = r.parentNode;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('chamar-concluir');
+    void card.offsetWidth;
+    card.classList.add('chamar-concluir');
+    setTimeout(function () { card.classList.remove('chamar-concluir'); }, 2000);
+    var obs = $('#obs-concluir');
+    if (obs) setTimeout(function () { obs.focus({ preventScroll: true }); }, 350);
   },
   irPendencia: function (d) {
     var alvo = alvoPendencia(S.tar.pendencias[Number(d.i)]);

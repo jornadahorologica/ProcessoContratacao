@@ -4,7 +4,7 @@
  * está carregado no Apps Script e aponta arquivos desatualizados ou faltando.
  */
 var VERSAO_ESPERADA = {
-  pacote: '0f2a447c20',
+  pacote: '8a81d2a9a2',
   arquivos: {
     '00_Config.gs': '321dff762b',
     '01_Utils.gs': 'e5ed73c2c7',
@@ -31,15 +31,15 @@ var VERSAO_ESPERADA = {
     '83_Diagnostico.gs': 'f7b1bdf2a5',
     '90_Api.gs': '5f8d399611',
     '91_WebApp.gs': 'e1bcf4fbdd',
-    'Estilos.html': '616bb49f4a',
+    'Estilos.html': '38d5ecba93',
     'Index.html': '9f1e362975',
     'Js_Abas.html': '5aa5ad2d83',
-    'Js_Acoes.html': '0f1ee87f46',
+    'Js_Acoes.html': '77ddb95309',
     'Js_Admin.html': 'e7e70a61a0',
     'Js_Base.html': '415f17b914',
     'Js_Blocos.html': '029ddb1dfb',
     'Js_Inicio.html': '891e231859',
-    'Js_Processo.html': '2682d1eb91',
+    'Js_Processo.html': 'b309a7fd36',
     'Js_Rico.html': '9551834d17',
     'Js_Rotas.html': '6997c03cfd',
     'Js_Telas.html': '91888e43c8'

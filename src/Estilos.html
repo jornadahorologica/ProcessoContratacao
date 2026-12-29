@@ -1,4 +1,4 @@
-<!-- versao-arquivo: Estilos.html 616bb49f4a -->
+<!-- versao-arquivo: Estilos.html 38d5ecba93 -->
 <style>
   /* =====================================================================
    * Identidade visual — "Institucional moderno"
@@ -267,6 +267,9 @@
   #resumo-pend { margin-left: auto; }
   #resumo-pend a { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--pend-txt); text-decoration: none; }
   #resumo-pend a:hover { text-decoration: underline; }
+  #resumo-pend a.pronto { color: var(--verde-esc); }
+  .chamar-concluir { animation: chamarConcluir 1s ease-in-out 2; }
+  @keyframes chamarConcluir { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 159, 110, 0); } 50% { box-shadow: 0 0 0 4px var(--verde); } }
   .bloco { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); padding: 20px 22px; scroll-margin-top: 90px; transition: box-shadow .3s; }
   .bloco > h3 { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14.5px; }
   .bloco > h3 > span:first-child { display: flex; align-items: center; gap: 9px; }

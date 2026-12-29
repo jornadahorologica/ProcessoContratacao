@@ -139,6 +139,13 @@ function montarHtml() {
     console.error('toast:', await page.textContent('#toasts'), 'erros:', erros);
     throw e;
   });
+  // Um só botão "Concluir etapa" (rodapé); a barra de salvar só leva até ele
+  if ((await page.$$('[data-acao=concluir]')).length !== 1) throw new Error('Deveria haver um único botão Concluir etapa');
+  await foto('8a-barra-tudo-pronto');
+  await page.click('#resumo-pend [data-acao=irConcluir]');
+  await page.waitForTimeout(500);
+  await foto('8b-rodape-concluir');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'obs-concluir', null, { timeout: 4000 });
   await page.click('[data-acao=concluir]');
   await confirmarPopup('8-popup-concluir');
   await page.waitForFunction(() => /Elaborar DFD/.test(document.querySelector('#area-trabalho h2')?.textContent || ''));
@@ -339,15 +346,13 @@ function montarHtml() {
   await page.waitForSelector('.info-linha.adiantar');
   if (await page.$('[data-acao=concluir]')) throw new Error('Etapa adiantada não pode ser concluída');
   await esperarHash('#/processo/' + p2.numero + '/etapa/TR');
-  // Objeto já preenchido (seção fechada, com a etiqueta "automático"); abrir para editar
-  await page.waitForSelector('details[data-secao=trObjeto]:not([open]) summary .tag-auto');
-  await page.click('details[data-secao=trObjeto] summary');
-  await page.fill('[name=trObjeto]', 'Sustentação do SGS (adiantado)');
+  // Texto sugerido já preenchido (seção fechada, com a etiqueta "automático")
+  await page.waitForSelector('details[data-secao=trRecebimento]:not([open]) summary .tag-auto');
   const risco = '.campo-tabela[data-tabela=trRiscos]';
   await page.fill(risco + ' tr.linha-tab >> nth=0 >> [data-col=risco]', 'Atraso na entrega');
   await page.click(risco + ' [data-acao=adicionarLinhaTab]');
   await page.fill(risco + ' tr.linha-tab >> nth=1 >> [data-col=risco]', 'Rotatividade da equipe');
-  await page.selectOption(risco + ' tr.linha-tab >> nth=1 >> [data-col=impacto]', 'Alto');
+  await page.selectOption(risco + ' tr.linha-tab >> nth=1 >> [data-col=probabilidade]', 'Alta');
   await page.click('#bloco-form [data-acao=salvarCampos]');
   await esperarCarregar();
   if ((await page.$$(risco + ' tr.linha-tab')).length !== 2) throw new Error('Os 2 riscos deveriam ter sido salvos');
