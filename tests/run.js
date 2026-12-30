@@ -461,10 +461,11 @@ teste('Natureza contínua = SIM: justificativa na mesma etapa e documento gerado
   env.ctx.setup();
   const p = ateParalelo(env, 'Contínuo');
   const nat = tarefaAberta(env, p.id, 'NATUREZA');
-  assert.match(txt(env.ok('abrirTarefa', nat.id).valores.fundamentacaoContinuidade), /^Trata-se da contratação de Serviços de TI/, 'modelo já preenchido');
   env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM', fundamentacaoContinuidade: '' });
-  assert.match(env.falha('concluirTarefa', nat.id, ''), /Preencha a seção "JUSTIFICATIVA DA NATUREZA CONTINUADA"/);
-  env.ok('salvarCampos', nat.id, { fundamentacaoContinuidade: 'Serviço contínuo (art. 6º, XV).' });
+  const pend = env.falha('concluirTarefa', nat.id, '');
+  assert.match(pend, /Preencha a seção "Situação atual e destaques da justificativa"/);
+  assert.match(pend, /Preencha o campo "Item da Justificativa/);
+  env.ok('salvarCampos', nat.id, { fundamentacaoContinuidade: 'Serviço contínuo (art. 6º, XV).', itemJustificativa: 'XXIII. Serviço de manutenção preventiva e corretiva em solução de TI' });
   env.ok('concluirTarefa', nat.id, '');
   assert.deepStrictEqual(ativas(env, p.id), ['COD_ITEM', 'PESQUISA_PRECO']);
   const docJ = env.ok('detalharProcesso', p.id).documentos.find((d) => d.tipoCodigo === 'JUSTIFICATIVA');
@@ -671,7 +672,7 @@ teste('Documentos: timbre (cabeçalho), modelo com marcadores e PDF assinado ane
 teste('Migração da configuração: aplicada uma vez, sem duplicar', () => {
   const env = carregar();
   env.ctx.setup();
-  assert.strictEqual(env.estado.props.CFG_VERSAO, '20');
+  assert.strictEqual(env.estado.props.CFG_VERSAO, '21');
   const ss = Object.values(env.estado.planilhas)[0];
   const linhas = (n) => ss.getSheetByName(n).getLastRow();
   const antes = ['cfg_Campos', 'cfg_Assinaturas', 'cfg_DocumentosTipo'].map(linhas);
@@ -694,11 +695,11 @@ teste('Administração: aplica atualizações pendentes pela tela (sem executar 
   env.ctx.repo('cfg_ChecklistItens').inserir({ id: 'X', fluxoId: 'CONTRATACAO', etapaCodigo: 'DFD', descricao: 'Item antigo', obrigatorio: true, ordem: 99 });
   env.ctx.ConfigService.limparCache();
   let ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /Migração 3 aplicada/.test(l)), log.join('\n'));
   ctx = env.ok('contexto');
-  assert.strictEqual(ctx.configuracao.versao, 20);
+  assert.strictEqual(ctx.configuracao.versao, 21);
   assert.deepStrictEqual(ctx.configuracao.pendentes, []);
   const p = env.ok('criarProcesso', { titulo: 'T', objeto: 'O' });
   concluirSimples(env, p.id, 'ABRIR_SUITE', { numeroSuite: '1', dataAberturaSuite: '2026-11-10', naturezaObjeto: 'Serviço' });
@@ -846,9 +847,9 @@ teste('Ajustes do PO 12–14: assinar no SUITE em um passo, mapa automático, ju
   const tj = tarefaAberta(env, p.id, 'NATUREZA');
   env.ok('salvarCampos', tj.id, { naturezaContinua: 'SIM' });
   const wj = env.ok('abrirTarefa', tj.id);
-  assert.match(txt(wj.valores.fundamentacaoContinuidade), /^Trata-se da contratação de Serviços de TI.*art\. 6º, inciso XV/s);
-  assert.strictEqual(wj.automaticos.fundamentacaoContinuidade, 'Modelo com dados de: Novo processo');
-  env.ok('salvarCampos', tj.id, { fundamentacaoContinuidade: wj.valores.fundamentacaoContinuidade + ' Jurisprudência X.' });
+  assert.match(txt(wj.valores.impactoAusencia), /^a ausência dos serviços objeto desta contratação poderia comprometer/);
+  assert.strictEqual(wj.automaticos.vantagemPlurianual, 'Valor padrão');
+  env.ok('salvarCampos', tj.id, { fundamentacaoContinuidade: 'Situação atual. Jurisprudência X.', itemJustificativa: 'XXIII. Serviço de manutenção preventiva e corretiva em solução de TI' });
   const docJ = env.ok('assinarNoSuite', p.id, 'JUSTIFICATIVA', tj.id, '2026-11-25', []);
   assert.strictEqual(docJ.status, 'FINAL', 'gerado e assinado em um passo');
   assert.ok(env.estado.docs[docJ.fileId].texto.includes('Jurisprudência X.'));
@@ -987,7 +988,7 @@ teste('Preenchimento automático (migração 11): TR e modalidade, BID acima de 
   env.ctx.setup();
   const p = ateParalelo(env, 'M11');
   const nat = tarefaAberta(env, p.id, 'NATUREZA');
-  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM' });
+  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM', fundamentacaoContinuidade: 'Necessidade permanente.', itemJustificativa: 'XXIII. Serviço de manutenção preventiva e corretiva em solução de TI' });
   env.ok('concluirTarefa', nat.id, '');
 
   // Modalidade (adiantada): parâmetros marcados conforme as fontes das cotações
@@ -1237,12 +1238,12 @@ teste('Migração 14 sem a aba cfg_Setores: telas abrem e "Aplicar atualizaçõe
   env.ctx.ConfigService.limparCache();
   env.novaExecucao();
   const ctx = env.ok('contexto');
-  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18, 19, 20]);
+  assert.deepStrictEqual(ctx.configuracao.pendentes.map((m) => m.versao), [14, 15, 16, 17, 18, 19, 20, 21]);
   env.ok('painel');
   const log = env.ok('atualizarConfiguracao');
   assert.ok(log.some((l) => /cfg_Setores: criada/.test(l)), log.join('\n'));
   env.novaExecucao();
-  assert.strictEqual(env.ok('contexto').configuracao.versao, 20);
+  assert.strictEqual(env.ok('contexto').configuracao.versao, 21);
 });
 
 teste('Ajustes do PO (migração 14): setores em lista, necessidade do DFD sem o objeto, textos do ETP', () => {
@@ -1307,7 +1308,8 @@ teste('Ajustes do PO (migração 15): Portaria 94 automática, ordenador de desp
 
   const p = ateParalelo(env, 'M15');
   const nat = tarefaAberta(env, p.id, 'NATUREZA');
-  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM' });
+  env.ok('salvarCampos', nat.id, { naturezaContinua: 'SIM', fundamentacaoContinuidade: 'Necessidade permanente.',
+    itemJustificativa: 'XXIII. Serviço de manutenção preventiva e corretiva em solução de TI' });
   const r = env.ok('concluirTarefa', nat.id, '');
   assert.strictEqual(r.aviso, null);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(r.incluidos)), ['Portaria nº 94/2024 (serviço continuado)']);
@@ -1678,6 +1680,54 @@ teste('TR (migração 20): modelo com blocos, textos sugeridos, riscos por grupo
   // Sem TR gerado antes: nada a fazer
   const p2 = env.ok('criarProcesso', { titulo: 'TR2', objeto: 'X', naturezaObjeto: 'Serviço' });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(S.DocumentoService.regerarDependentes(S.repo('Processos').obter(p2.id), { codigo: 'DOTACAO', nome: 'D' }, null))), []);
+});
+
+teste('Justificativa da natureza continuada (migração 21): item da Portaria em lista, modelo e item no TR', () => {
+  const env = carregar();
+  env.ctx.setup();
+  const S = env.ctx;
+  const campo = (e, k) => S.ConfigService.carregar().cfg_Campos.find((c) => c.etapaCodigo === e && c.chave === k);
+  const item = campo('NATUREZA', 'itemJustificativa');
+  assert.strictEqual(item.tipo, 'selecao');
+  const ops = item.opcoes.split(';');
+  assert.strictEqual(ops.length, 34);
+  assert.strictEqual(ops[6], 'VII. Fornecimento de passagens aéreas nacionais e internacionais');
+  assert.strictEqual(ops[22], 'XXIII. Serviço de manutenção preventiva e corretiva em solução de TI');
+  assert.strictEqual(campo('TR', 'itemPortaria94').valorPadrao, '[AUTO]{{itemJustificativa}}');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(S.ConfigService.assinaturas('JUSTIFICATIVA').map((a) => a.signatario))),
+    ['{{responsavelTecnico}}', 'Thiago Barcelos dos Santos', 'Guilherme França Moraes']);
+
+  const pasta = S.DriveService.raiz().createFolder('Templates');
+  const d = env.estado.criarDoc('Template Justificativa natureza continuada (sistema)', [
+    'Processo n°{{numeroSuite}}',
+    'Cumprimentando-o cordialmente, reporto-me à {{procedimentoContratacao}}, com o objetivo de {{objetoContratacao}}.',
+    '{{fundamentacaoContinuidade}}',
+    'O serviço é enquadrado como CONTINUADO, conforme especificado no item {{itemJustificativa}}, da PORTARIA Nº 94/2024, sendo a vigência plurianual mais vantajosa considerando {{vantagemPlurianual}}.',
+    'Por todo o exposto, considerando que {{impactoAusencia}}, conclui-se que os serviços a serem contratados {{procedimentoEmTela}} são de natureza continuada.',
+    '{{responsavelTecnico}}'
+  ]);
+  S.DriveApp.getFileById(d.getId()).moveTo(pasta);
+  const p = env.ok('criarProcesso', { titulo: 'NC', objeto: 'Suporte técnico ao SGS', naturezaObjeto: 'Serviço', numeroSuite: '19001.1/2026-64' });
+  env.novaExecucao();
+  const w = env.ok('abrirEtapa', p.id, 'NATUREZA');
+  assert.match(txt(w.valores.vantagemPlurianual), /^ser crucial para garantir/);
+  S.Variaveis.definirVarias(p.id, { naturezaContinua: 'SIM', contratadaEtice: 'SIM', itemJustificativa: ops[22],
+    fundamentacaoContinuidade: '<p>Atualmente a SEFAZ-CE utiliza o SGS.</p>', vantagemPlurianual: '<p>a estabilidade das operações</p>',
+    impactoAusencia: 'a ausência do suporte comprometeria o SGS' }, 'NATUREZA');
+  assert.ok(env.ok('testarGeracaoDocumento').filter((x) => /Modelo/.test(x.passo)).every((x) => x.ok), 'sem marcadores desconhecidos');
+  const tx = env.estado.docs[env.ok('gerarDocumento', p.id, 'JUSTIFICATIVA', '').fileId].paragrafos.map((x) => x.texto);
+  assert.deepStrictEqual(tx.slice(0, 5), [
+    'Processo n°19001.1/2026-64',
+    'Cumprimentando-o cordialmente, reporto-me à Contratação Direta da Empresa de Tecnologia da Informação do Ceará – ETICE, com o objetivo de contratação de suporte técnico ao SGS.',
+    'Atualmente a SEFAZ-CE utiliza o SGS.',
+    'O serviço é enquadrado como CONTINUADO, conforme especificado no item XXIII. Serviço de manutenção preventiva e corretiva em solução de TI, da PORTARIA Nº 94/2024, sendo a vigência plurianual mais vantajosa considerando a estabilidade das operações.',
+    'Por todo o exposto, considerando que a ausência do suporte comprometeria o SGS, conclui-se que os serviços a serem contratados na contratação direta em tela são de natureza continuada.'
+  ]);
+  // TR: item 3.1.2 já preenchido com o item escolhido
+  env.novaExecucao();
+  const wt = env.ok('abrirEtapa', p.id, 'TR');
+  assert.strictEqual(wt.valores.itemPortaria94, ops[22]);
+  assert.strictEqual(txt(wt.valores.justificativaVigencia), 'Sendo a vigência plurianual mais vantajosa considerando a estabilidade das operações.');
 });
 
 // ------------------------------------------------------------------ execução

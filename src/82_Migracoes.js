@@ -1036,8 +1036,59 @@ var Migracoes = {
             'entram depois: ao concluir a etapa de dotação, o TR é gerado de novo (nova versão) já com elas.' });
         }
       }
+    },
+    {
+      versao: 21,
+      descricao: 'Justificativa da natureza continuada pelo modelo do sistema: item da Portaria nº 94/2024 em lista, situação atual, ' +
+        'vantagem da vigência plurianual e impacto da ausência do serviço; assinaturas do responsável técnico, da COTIC e do ' +
+        'secretário executivo; o item escolhido preenche o item 3.1.2 do TR',
+      aplicar: function (M) {
+        var F = 'CONTRATACAO';
+        var E = 'NATUREZA';
+        var AUTO = '[AUTO]';
+        var SIM = 'naturezaContinua == SIM';
+        var ITENS = ["I. Serviços terceirizados com regime de dedicação exclusiva de mão de obra, cujos empregados sejam regidos pela CLT para atender as necessidades das áreas desta Secretaria, excetuados os serviços privativos de servidores públicos", "II. Serviços de limpeza e conservação", "III. Serviço de manutenção de grupo de geradores", "IV. Manutenção predial preventiva e corretiva, manutenção hidráulica, hidrossanitária, elétrica", "V. Serviço de manutenção preventiva e corretiva de aparelhos de climatização", "VI. Serviços de manutenção preventiva e corretiva em elevadores", "VII. Fornecimento de passagens aéreas nacionais e internacionais", "VIII. Serviços de gerenciamento de abastecimento de combustíveis, manutenção e higienização de veículos", "IX. Serviço para gerenciamento de manutenção preventiva e corretiva de veículos", "X. Serviços de locação de imóveis administrativos", "XI. Serviços de locação de veículos administrativos", "XII. Serviço de vigilância armada, desarmada e eletrônica", "XIII. Serviço de transporte terrestre ou agenciamento/intermediação de transporte terrestre dos servidores, empregados e colaboradores", "XIV. Serviços de controle de pragas urbanas: sanitização, desinsetização, descupinização, desratização e similares para ambientes administrativos", "XV. Serviço de coleta, transporte e destinação final de resíduos sólidos", "XVI. Recarga e manutenção de extintores", "XVII. Serviços de garantia e manutenção de equipamentos para controle do Almoxarifado", "XVIII. Serviços de manutenção preventiva e corretiva do sistema de identificação e combate ao incêndio (detectores de fumaça, mangueiras, hidrantes, bombas de água, alarmes sonoros, SPDA, etc)", "XIX. Seguro de vida contra acidentes pessoais para os estagiários desta Secretaria", "XX. Serviço de locação de impressora para produção de cópia e digitalização", "XXI. Serviços de atendimento e suporte técnico aos usuários de soluções de TI", "XXII. Serviços de atendimento e suporte técnico a soluções de TI", "XXIII. Serviço de manutenção preventiva e corretiva em solução de TI", "XXIV. Serviços de link e acesso à internet", "XXV. Serviços de rede local", "XXVI. Serviços de cabeamento de transmissão de dados e voz", "XXVII. Serviços de licença de uso de software", "XXVIII. Serviços de monitoramento eletrônico", "XXIX. Telefonia fixa e móvel, nacional e internacional", "XXX. Serviços de computação em nuvem", "XXXI. Serviço de manutenção preventiva e corretiva em Sala Cofre", "XXXII. Serviço de manutenção preventiva e corretiva em solução de controle de ponto", "XXXIII. Serviço de manutenção preventiva e corretiva nos equipamentos no-breaks", "XXXIV. Fornecimento de certificados digitais icp-brasil"];
+        var campo = function (id, o) {
+          M.upsert('cfg_Campos', Object.assign({ id: F + '.' + E + '.' + id, fluxoId: F, etapaCodigo: E, obrigatorio: true,
+            opcoes: '', ajuda: '', valorPadrao: '', linha: '', secao: '', condicao: SIM }, o));
+        };
+        campo('ITEM94', { chave: 'itemJustificativa', rotulo: 'Item da Justificativa (Portaria nº 94/2024, art. 1º, § 1º)', tipo: 'selecao',
+          opcoes: ITENS.join(';'), ordem: 9,
+          ajuda: 'Item da Portaria em que o serviço se enquadra como continuado. Sai no documento e no item 3.1.2 do TR.' });
+        M.ajustarCampo(F, E, 'fundamentacaoContinuidade', {
+          rotulo: 'Situação atual e destaques da justificativa', ordem: 10, valorPadrao: '',
+          ajuda: 'Entra depois de "Como destaque desta justificativa, citamos as seguintes questões:". Ex.: Atualmente a SEFAZ-CE ' +
+            'utiliza ... ; a necessidade é permanente porque ... O restante do documento (enquadramento na Portaria nº 94/2024 e ' +
+            'conclusão) já está no modelo.'
+        });
+        campo('VANTAGEM', { chave: 'vantagemPlurianual', rotulo: 'Vantagem da vigência plurianual', tipo: 'textoLongo', ordem: 11,
+          valorPadrao: AUTO + "ser crucial para garantir a estabilidade e a eficiência das operações da SEFAZ/CE no longo prazo. Além disso, a continuidade permite que a SEFAZ/CE mantenha um nível consistente de inovação e modernização em suas práticas de gestão de TIC, garantindo a adaptação às demandas emergentes e a capacidade de implementar novas tecnologias de forma eficaz ao longo do tempo",
+          ajuda: 'Completa a frase "...sendo a vigência plurianual mais vantajosa considerando ...". Texto sugerido para TIC: ajuste ao serviço.' });
+        campo('IMPACTO', { chave: 'impactoAusencia', rotulo: 'Impacto da ausência do serviço (conclusão)', tipo: 'textoLongo', ordem: 12,
+          valorPadrao: AUTO + "a ausência dos serviços objeto desta contratação poderia comprometer o bom funcionamento das atividades da SEFAZ/CE e, consequentemente, poderia ocasionar a interrupção na prestação de serviços públicos essenciais fornecidos pela instituição",
+          ajuda: 'Completa a frase "Por todo o exposto, considerando que ..., conclui-se que os serviços são de natureza continuada".' });
+
+        // Assinaturas como no modelo
+        M.remover('cfg_Assinaturas', function (a) { return a.tipoDocumento === 'JUSTIFICATIVA'; });
+        [['{{responsavelTecnico}}', 'Responsável Técnico e Orientador da CESOP'], ['Thiago Barcelos dos Santos', 'Coordenador da COTIC'],
+          ['Guilherme França Moraes', 'Secretário Executivo de Planejamento e Gestão Interna']].forEach(function (a, i) {
+          M.upsert('cfg_Assinaturas', { id: 'JUSTIFICATIVA.' + (i + 1), tipoDocumento: 'JUSTIFICATIVA', ordem: i + 1, signatario: a[0], cargo: a[1] });
+        });
+
+        // TR: o item escolhido aqui preenche o item 3.1.2
+        M.ajustarCampo(F, 'TR', 'itemPortaria94', { tipo: 'selecao', opcoes: ITENS.join(';'), valorPadrao: AUTO + '{{itemJustificativa}}',
+          ajuda: 'Item 3.1.2. Vem da etapa "Natureza contínua e justificativa".' });
+        M.ajustarCampo(F, 'TR', 'justificativaVigencia', {
+          valorPadrao: AUTO + 'Sendo a vigência plurianual mais vantajosa considerando {{vantagemPlurianual}}.' });
+
+        var et = repo('cfg_Etapas').obter(F + '.' + E);
+        if (et) {
+          repo('cfg_Etapas').atualizar(et.id, { descricao: 'O serviço/fornecimento é de natureza continuada? Se SIM, escolha o item da ' +
+            'Portaria nº 94/2024 e complete os textos: o documento é gerado pelo modelo ao concluir a etapa e assinado no SUITE.' });
+        }
+      }
     }
   ]
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['82_Migracoes.gs'] = 'd751af8f88'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['82_Migracoes.gs'] = '57706081cb'; // gerado por tools/versoes.js

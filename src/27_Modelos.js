@@ -45,13 +45,14 @@
  * Dados extras: dataExtenso, termoContratacao (contratação/aquisição), objetoContratacao
  *   (= objetoTermo + objetoComplemento, ex.: "aquisição" + " de microcomputadores"),
  * limiteMapa (40), metodoEstimativaNome, fontesRecursos (fontes das dotações, ex.: "Tesouro; BID"),
- * unidadeDemandanteNome ("Coordenação de ... – COTIC/SEFAZ-CE") e, para condições, temDotacao (SIM/NAO).
+ * unidadeDemandanteNome ("Coordenação de ... – COTIC/SEFAZ-CE"), procedimentoContratacao e procedimentoEmTela
+ * (pregão ou contratação direta da ETICE) e, para condições, temDotacao (SIM/NAO).
  */
 var Modelos = {
   SUFIXO: '(sistema)',
   PASTA: /^templates?$/i,
   MIME_DOC: 'application/vnd.google-apps.document',
-  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'fontesRecursos', 'unidadeDemandanteNome', 'TABELA_MAPA'],
+  EXTRAS: ['dataExtenso', 'termoContratacao', 'objetoContratacao', 'objetoTermo', 'objetoComplemento', 'limiteMapa', 'metodoEstimativaNome', 'fontesRecursos', 'unidadeDemandanteNome', 'procedimentoContratacao', 'procedimentoEmTela', 'TABELA_MAPA'],
   CAMPOS_ITEM: ['n', 'codigo', 'descricao', 'unidade', 'quantidade', 'valorUnitario', 'valorTotal'],
   CAMPOS_DOTACAO: ['n', 'codigo', 'fonte', 'gestao', 'programa', 'elemento', 'fonteRecurso'],
 
@@ -147,6 +148,10 @@ var Modelos = {
     vars.temDotacao = dotacoes.length ? 'SIM' : 'NAO';
     var sigla = String(vars.unidadeDemandante || proc.setorDemandante || '').trim();
     var un = (ConfigService.unidades() || []).filter(function (u) { return u.sigla === sigla; })[0];
+    var etice = String(vars.contratadaEtice || '').trim().toUpperCase() === 'SIM';
+    dados.procedimentoContratacao = etice ? 'Contratação Direta da Empresa de Tecnologia da Informação do Ceará – ETICE'
+      : 'Contratação por Pregão Eletrônico';
+    dados.procedimentoEmTela = etice ? 'na contratação direta em tela' : 'no pregão em tela';
     dados.unidadeDemandanteNome = !sigla ? '' : (un && un.descricao ? un.descricao + ' – ' : '') + sigla + '/SEFAZ-CE';
     var cache = {};
     return {
@@ -636,4 +641,4 @@ var Modelos = {
   }
 };
 
-var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = 'bcffc6c006'; // gerado por tools/versoes.js
+var VERSAO_ARQUIVOS = VERSAO_ARQUIVOS || {}; VERSAO_ARQUIVOS['27_Modelos.gs'] = 'ba2dba95bb'; // gerado por tools/versoes.js
